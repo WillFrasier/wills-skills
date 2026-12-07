@@ -1,0 +1,10 @@
+# PawBox pilot, Jun-Nov 2026. 400 customers acquired in June, all via founder's Instagram.
+# Promo: 50% off months 1 and 2 ($44.50), full price $89 from month 3.
+# active = customers still subscribed at the start of that month.
+month,active,price_paid,note
+1,400,44.50,promo
+2,340,44.50,promo
+3,208,89.00,first full-price month
+4,176,89.00,
+5,161,89.00,
+6,148,89.00,

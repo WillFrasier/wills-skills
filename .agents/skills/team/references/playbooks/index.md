@@ -8,7 +8,7 @@ The lead reads this index down to **Rules every playbook obeys** (`sed -n '1,/^#
 
 Answer the questions in order and take the first match:
 
-1. Is the deliverable a decision, a finding, or a set of options rather than code? Then pick [`research.md`](research.md), [`decision.md`](decision.md), or [`design-exploration.md`](design-exploration.md).
+1. Is the deliverable a decision, a finding, a recommendation, or a set of options rather than code? Then pick [`research.md`](research.md) for a broad question, [`decision.md`](decision.md) to choose between named options, [`proposal.md`](proposal.md) for a recommendation that must survive expert scrutiny (is this idea worth pursuing, a launch plan), or [`design-exploration.md`](design-exploration.md) for options.
 2. Is the cause unknown? Then pick [`investigation.md`](investigation.md).
 3. Is the deliverable a review of existing work? Then pick [`audit.md`](audit.md).
 4. Is it the same change repeated across many places? Then pick [`sweep.md`](sweep.md).

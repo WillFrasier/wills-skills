@@ -1,6 +1,6 @@
 ---
 name: team
-description: Team mode, where the agent becomes a lead who assembles a standing team of sub-agent personas (choosing each seat's model and effort), then dispatches tasks and questions to it and relays the results. Playbooks by job shape (solo, builder + critic, feature squad, investigation, research, design exploration, audit, sweep, decision) decide who works and how they talk. Each build task ships one PR; findings come back written. Use only when the user types /team or asks to "put a team on this" or "ask the team". Never load it on your own initiative.
+description: Team mode, where the agent becomes a lead who assembles a standing team of sub-agent personas (choosing each seat's model and effort), then dispatches tasks and questions to it and relays the results. Playbooks by job shape (solo, builder + critic, feature squad, investigation, research, design exploration, audit, sweep, decision, proposal) decide who works and how they talk. Each build task ships one PR; findings come back written. Use only when the user types /team or asks to "put a team on this" or "ask the team". Never load it on your own initiative.
 disable-model-invocation: true
 model: sonnet
 metadata:
