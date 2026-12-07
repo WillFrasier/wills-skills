@@ -1,0 +1,107 @@
+# Playbooks index
+
+Pick the playbook by the job's **shape**, meaning how the work decomposes. The shape decides whether a team helps at all, which seats to create, and how they communicate. **Size** (S/M/L) sets the headcount and the gates inside the playbook.
+
+The lead reads this index down to **Rules every playbook obeys** (`sed -n '1,/^## Rules every/p'`), chooses a playbook, then reads **only** that playbook's file, plus the next one if you chain. The sections from Rules on are reference: read one only when a step names it. The evidence behind these rules is in [`../research.md`](../research.md).
+
+## Choosing a shape
+
+Answer the questions in order and take the first match:
+
+1. Is the deliverable a decision, a finding, a recommendation, or a set of options rather than code? Then pick [`research.md`](research.md) for a broad question, [`decision.md`](decision.md) to choose between named options, [`proposal.md`](proposal.md) for a recommendation that must survive expert scrutiny (is this idea worth pursuing, a launch plan), or [`design-exploration.md`](design-exploration.md) for options.
+2. Is the cause unknown? Then pick [`investigation.md`](investigation.md).
+3. Is the deliverable a review of existing work? Then pick [`audit.md`](audit.md).
+4. Is it the same change repeated across many places? Then pick [`sweep.md`](sweep.md).
+5. Does it split into parallel workstreams that need different expertise? Then pick [`feature-squad.md`](feature-squad.md).
+6. Does it have one dominant risk that needs a specialist's eye? Then pick [`builder-critic.md`](builder-critic.md).
+7. Otherwise, pick [`solo.md`](solo.md).
+
+A run may chain playbooks, for example Investigation to find the cause and then Builder + critic to fix it. Name the chain at the team gate.
+
+## Type modifiers
+
+Apply these on top of any playbook. Each one adds seats and their links, as defined in the persona files.
+
+| Type | Adds |
+|---|---|
+| `ui` | UX designer, as critic or in the define phase. Visual designer when polish matters. End user at size L. |
+| `copy` | copywriter |
+| `security` | Security critic. At size S, the developer carries the security lens, and anything risky moves the work up to Builder + critic. |
+| `backend` / `data` | Architect when a schema or public API changes. A migration hits proactive's stop for anything other than a local database. |
+| `infra` | Architect. CI or infrastructure changes beyond the task's scope hit proactive's stop. |
+| `bug` | A failing test comes first. QA checks for regressions nearby. |
+| `refactor` | Code reviewer at every size. QA confirms behaviour is unchanged. |
+| pricing, billing, metrics | business analyst |
+
+An added reviewer seat connects to the lead by brief, report and resume. It reads the diff and the shared files, and nothing else.
+
+## Model and effort
+
+Each seat in a playbook's Seats table has a default **tier**. The tier maps to the `model` and `effort` the lead passes to the Agent tool. This table is the only place the mapping lives; edit it to retune every playbook at once.
+
+| Tier | Model | Effort | Default for |
+|---|---|---|---|
+| **deep** | `sonnet` | `high` | judgment seats whose mistakes are costly or invisible: critics, security, architect, code reviewer, investigators, judges, advocates |
+| **standard** | `sonnet` | `medium` | builders and most specialists: developers, QA, UX, PM, researchers, designers |
+| **light** | `haiku` | `low` | search and lookups (the scout), and mechanical work against a proven recipe (sweep workers) |
+
+Opus is the **advisor**, not a seat model, and is off unless the user passes `--advisor`; even then only the lead calls it (SKILL.md, Models). Seats that are stuck report `QUESTION` to the lead. Use `opus`, `fable` or `max` for a seat only when the user asks for them or edits this table.
+
+**Override signals.** Start from the default. Move a seat **up** one tier, or raise only its effort one step, for each signal that applies to its slice:
+
+- The codebase is large or unfamiliar: no AGENTS.md or CLAUDE.md, inconsistent patterns, or the seat must read across many modules.
+- Tests are weak or absent where the seat works, so it can't verify its own output.
+- Auth, money, migrations, PII or a public API are in the seat's scope.
+- The design is novel: no existing pattern in the repo to copy.
+
+Move a seat **down** one tier, or lower only its effort, when:
+
+- The recipe is proven on a shard, or the change copies an existing pattern exactly.
+- Strong tests cover the seat's files, so mistakes are caught cheaply.
+- The edits are mechanical (renames, copy, config values).
+
+Moving **up** from deep raises effort one step, to `xhigh`, and never further. Never move a deep critic or the code reviewer below standard. Every override shows its signal in the gate's "Why this tier" column.
+
+## Rules every playbook obeys
+
+1. **Sequential work goes to one agent.** When each step depends on the last, extra agents review the work but never split the build.
+2. **Read-only work fans out freely.** Researchers, reviewers and investigators can run in parallel and independently, and the lead adjudicates between them.
+3. **Parallel writers need disjoint files and a frozen contract.** Each writer owns its own files and builds against a contract that doesn't change without the lead.
+4. **Keep a checkpoint.** Every result passes through the lead or a verifier before anything is built on it.
+5. **Keep links sparse.** Each playbook's Communication table lists every communication path it allows. Any path outside the table is relayed through the lead.
+6. **Spend to match value.** Cheap or low-stakes jobs stay small, whatever their shape.
+
+## Channels
+
+Playbooks specify communication with these channels. Each one carries one kind of traffic.
+
+| Channel | Direction | Mechanism | Carries |
+|---|---|---|---|
+| **brief** | lead → seat | the seat spec plus a task or ask message (templates in [`../protocol.md`](../protocol.md)) | task, lens, acceptance criteria, ownership, absolute paths to shared files |
+| **report** | seat → lead | the seat ends its turn with `STATUS: DONE / QUESTION / BLOCKED` | results, questions, blockers, evidence |
+| **ping** | seat → lead, mid-run | `SendMessage` to `main` (the lead's address), where the agent type has it. Otherwise, use **report** | a question the seat can keep working around |
+| **resume** | lead → seat | `SendMessage` to the seat's agent id from `roster.md` | answers, findings to fix, contract diffs, the next round's inputs |
+| **shared file** | lead writes, seats read | `brief.md`, `contracts.md`, `recipe.md` at absolute paths | decisions and interfaces every seat must honor |
+| **peer** | seat ↔ named seat | `SendMessage` to the peer's agent id. Ids exist only after spawn, so the lead spawns both seats, then resumes each with its peer's id. If a seat's agent type has no `SendMessage`, the lead relays by ping and resume | contract clarifications only. The sender appends one line per message to `<team folder>/log.md` |
+
+## Topologies
+
+These are the building blocks the playbooks compose:
+
+- **Solo**: one seat, connected to the lead by brief, report and resume.
+- **Hub**: every seat connects only to the lead. Facts that cross seats travel by shared file.
+- **Hub + pairs**: a hub, plus **peer** links between pairs the lead names at the team gate.
+- **Independent**: seats never see each other's work. The lead collects every report before revealing anything to anyone.
+- **Rounds**: the lead passes each seat the others' previous output by **resume**, in a fixed number of rounds.
+
+## Where seats work
+
+**In place** is the default. Code seats work in the lead's checkout on the task's feature branch and commit there, one writer at a time. Read-only seats run beside them freely. There is nothing to merge, and nothing to install.
+
+**Worktree mode** applies when the user passes `--worktree`, or when the playbook's Spawn column says **parallel writers** (feature squad, design exploration, sweep). The gate says which and why. Each code seat then works in a **standing worktree** that the lead creates at assemble, not in the Agent tool's built-in isolation (which removes an unchanged worktree, so it can vanish between tasks):
+
+```
+git worktree add <repo parent>/<repo>-team-<slug>-<label> -b team/<slug>/<label>
+```
+
+After creating it, the lead installs its dependencies the way the repo does. The worktree lives until the seat is dropped or the team disbands. At each dispatch the seat resets it to the task's feature branch, after the lead has merged or discarded the seat's previous work.

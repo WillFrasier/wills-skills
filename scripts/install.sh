@@ -5,6 +5,7 @@
 #
 # Copies .agents/skills/<name>/ into $AGENTS_SKILLS_DIR (default ~/.agents/skills)
 # and symlinks each into $CLAUDE_SKILLS_DIR (default ~/.claude/skills).
+# A skill's agents/*.md are symlinked into $CLAUDE_AGENTS_DIR (default ~/.claude/agents).
 #
 # Safety rules:
 # - A manifest (.wills-skills-manifest) in each installed skill records the hash
@@ -25,6 +26,7 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SRC_DIR="$REPO_ROOT/.agents/skills"
 AGENTS_SKILLS_DIR="${AGENTS_SKILLS_DIR:-$HOME/.agents/skills}"
 CLAUDE_SKILLS_DIR="${CLAUDE_SKILLS_DIR:-$HOME/.claude/skills}"
+CLAUDE_AGENTS_DIR="${CLAUDE_AGENTS_DIR:-$HOME/.claude/agents}"
 LOCK_FILE="${LOCK_FILE:-$HOME/.agents/.skill-lock.json}"
 BACKUP_DIR="${BACKUP_DIR:-$HOME/.agents/skills-backups/$(date +%Y%m%d-%H%M%S)}"
 MANIFEST=".wills-skills-manifest"
@@ -35,7 +37,7 @@ SKILLS=()
 for arg in "$@"; do
   case "$arg" in
     -n|--dry-run) DRY_RUN=1 ;;
-    -h|--help) sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     -*) echo "Unknown option: $arg" >&2; exit 2 ;;
     *) SKILLS+=("$arg") ;;
   esac
@@ -129,21 +131,30 @@ install_skill() {
 
   if [ "$DRY_RUN" -eq 1 ]; then rm "$new_manifest"; else mv "$new_manifest" "$old_manifest"; fi
 
-  # Expose the skill to Claude Code.
-  local link="$CLAUDE_SKILLS_DIR/$name" target="../../.agents/skills/$name"
-  [ "$AGENTS_SKILLS_DIR" = "$HOME/.agents/skills" ] || target="$dest"
-  if [ -L "$link" ]; then
-    local current; current="$(readlink "$link")"
-    if [ "$current" != "$target" ] && [ "$current" != "$dest" ]; then
-      echo "!! $name: $link already points to $current, leaving it" >&2
+  # Expose the skill's sub-agent definitions, if any, as user-level agents.
+  local agent_src agent_file agent_link
+  for agent_src in "$src"/agents/*.md; do
+    [ -e "$agent_src" ] || continue
+    agent_file="$dest/agents/$(basename "$agent_src")"
+    agent_link="$CLAUDE_AGENTS_DIR/$(basename "$agent_src")"
+    if [ -L "$agent_link" ]; then
+      [ "$(readlink "$agent_link")" = "$agent_file" ] || echo "!! $name: $agent_link points elsewhere, leaving it" >&2
+    elif [ -e "$agent_link" ]; then
+      echo "!! $name: $agent_link exists and is not a symlink, leaving it" >&2
+    else
+      run mkdir -p "$CLAUDE_AGENTS_DIR"
+      run ln -s "$agent_file" "$agent_link"
+      echo "    linked $agent_link -> $agent_file"
     fi
-  elif [ -e "$link" ]; then
-    echo "!! $name: $link exists and is not a symlink, leaving it" >&2
-  else
-    run mkdir -p "$CLAUDE_SKILLS_DIR"
-    run ln -s "$target" "$link"
-    echo "    linked $link -> $target"
-  fi
+  done
+  # Drop links to agents this skill no longer ships.
+  for agent_link in "$CLAUDE_AGENTS_DIR"/*.md; do
+    [ -L "$agent_link" ] || continue
+    case "$(readlink "$agent_link")" in
+      "$dest/agents/"*) [ -e "$src/agents/$(basename "$agent_link")" ] || {
+        run rm "$agent_link"; echo "    unlinked $agent_link (dropped upstream)"; } ;;
+    esac
+  done
 }
 
 # Comma-separated skill names from `metadata: requires:` in a skill's frontmatter.

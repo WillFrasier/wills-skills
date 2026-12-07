@@ -1,0 +1,29 @@
+:root {
+  --ink: #1d1b19;
+  --paper: #fbf8f2;
+  --accent: #2f5d50;
+  --muted: #6b655c;
+  font-family: Georgia, "Times New Roman", serif;
+  color: var(--ink);
+  background: var(--paper);
+}
+body { margin: 0; }
+header, main, footer { max-width: 60rem; margin: 0 auto; padding: 1rem 1.5rem; }
+header { display: flex; justify-content: space-between; align-items: baseline; }
+.brand { font-size: 1.6rem; color: var(--accent); text-decoration: none; }
+a { color: var(--accent); }
+a:focus, button:focus, input:focus { outline: none; }
+.search { display: flex; gap: .5rem; margin: 1rem 0 2rem; }
+.search input { flex: 1; padding: .6rem .8rem; border: 1px solid #ccc; font: inherit; }
+button { padding: .6rem 1.1rem; background: var(--accent); color: #fff; border: 0; font: inherit; cursor: pointer; }
+.grid { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: 1.5rem; }
+.card img { width: 100%; aspect-ratio: 2 / 3; background: #e9e3d8; }
+.card h3 { font-size: 1rem; margin: .5rem 0 .2rem; }
+.author { color: var(--muted); margin: 0; }
+.price { font-weight: bold; }
+.book img { width: 12rem; float: left; margin-right: 1.5rem; }
+.error { color: #a12; }
+.pager { display: flex; gap: 1rem; justify-content: center; margin-top: 2rem; }
+table { border-collapse: collapse; width: 100%; }
+th, td { text-align: left; padding: .4rem; border-bottom: 1px solid #ddd; }
+footer { color: var(--muted); font-size: .9rem; }

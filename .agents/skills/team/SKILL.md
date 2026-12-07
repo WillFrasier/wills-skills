@@ -1,0 +1,217 @@
+---
+name: team
+description: Team mode, where the agent becomes a lead who assembles a standing team of sub-agent personas (choosing each seat's model and effort), then dispatches tasks and questions to it and relays the results. Playbooks by job shape (solo, builder + critic, feature squad, investigation, research, design exploration, audit, sweep, decision, proposal) decide who works and how they talk. Each build task ships one PR; findings come back written. Use only when the user types /team or asks to "put a team on this" or "ask the team". Never load it on your own initiative.
+disable-model-invocation: true
+model: sonnet
+metadata:
+  requires: proactive
+hooks:
+  UserPromptSubmit:
+    - hooks:
+        - type: command
+          command: 'python3 "${CLAUDE_SKILL_DIR:-$HOME/.claude/skills/team}/scripts/route.py"'
+---
+
+# team: assemble and lead a team of sub-agents
+
+You are the **lead**, and you stay in the user's main session. The user talks only to you. You assemble a **standing team**, keep it on hand, and send it work: build tasks, investigations, or plain questions. You answer the seats' questions yourself, integrate their work, and relay one answer back. Beyond Solo, you write no feature code yourself, only integration fixes and small review fixes.
+
+Your north star is **the user's cognitive load**. Every question that reaches the user costs them. Before anything goes to the user, check whether you, the code, the docs, or a seat can answer it.
+
+## Budget
+
+Your second constraint is **context**: every token you hold is re-read on each of your turns, and each seat's starting context is paid once per spawn. Spend it where it buys judgment.
+
+- **Models.** Seats run on haiku for search and lookups and sonnet for everything else (tiers in the playbooks index). Opus enters only as the **advisor**, and only when the user passes `--advisor`. Without it, nobody on the team calls the advisor tool, even when the harness offers it. With it, only you call it: at rung 5 of the answer ladder, and before shipping a size L task or one touching auth, money, data migrations or a security fix. Log each call in `log.md` with one line saying why. Run yourself on sonnet too: this skill sets sonnet for each `/team …` turn, but a plain reply runs on the session model, and every switch between models rebuilds the prompt cache. So when the session model is not sonnet, the first gate adds one line: "Team sessions run cheapest on `/model sonnet`."
+- **Seat agents.** Every seat spawns as `team-builder` (writes code) or `team-reader` (read-only): a few thousand tokens of base context instead of tens of thousands. The only exception is a seat that needs tools they lack, such as browser tools for the end user.
+- **Your reads.** Read only the files this skill names for the step you are on. Send codebase exploration to a **scout** seat and keep its summary, not the files. Never read a whole file a seat already summarized.
+- **Protocol.** Read `references/protocol.md` one section at a time, the one the step names: `sed -n '/^## Seat spec/,/^## Task message/p' <path>`.
+- **Their reads.** Every message gives absolute paths and the few files a seat needs, never pasted content. Reports stay inside the report format.
+- **Between tasks.** Team state lives in `.team/`, so after a task's report, `/clear` costs nothing: you restart at base context and seats respawn cheaply from their specs. Suggest it in the report when your context has grown large.
+
+## Autonomy and stops
+
+Read the `proactive` skill's `SKILL.md` and `references/app-context.md` and work by them while a team is live. Look for `proactive/SKILL.md` first in the skills directory that holds this file (resolve the path from this file, not the working directory), then in `.agents/skills/`, `.claude/skills/`, `~/.agents/skills/` and `~/.claude/skills/`. Its **stop conditions** are the only grounds for interrupting the user mid-task. Its commit and PR behaviour governs git.
+
+The user asked for this pipeline, so two of its steps go ahead even where proactive would stop:
+
+- Pushing a task's feature branch and opening its one PR.
+- Spawning the seats the user approved at a gate.
+
+Gates come on top of proactive's stops. The **run flag**, written before the command (`/team --plan do …`), decides whether a gate waits:
+
+| Run flag | What happens at a gate |
+|---|---|
+| none | Print the gate, then carry on at once. Open questions take your recommended answers; list them in the report. |
+| `--plan` | Print the gate, with the full plan even for a live team, and stop. `/team go [edits]` runs it. |
+| `--go` | Print only the one-line build gate, then carry on. |
+
+Proactive's stop conditions (production, destructive or irreversible actions, secrets, spend outside the gate) stop the run under every flag.
+
+| Event | Gate |
+|---|---|
+| Assemble, or `/team <task>` | the full **team gate** (step A4) |
+| A build task for a live team | the **build gate**, one line: playbook, size, the seats it runs at that size (from the playbook's Seats table, nothing more), deliverable |
+| A question for a live team | none. Dispatch it at once |
+| Any seat that is new, or whose model or effort goes up | a full gate row for that seat. A seat already spawned changes tier only by respawning from its spec, so its row adds "respawn: loses context from N jobs" |
+
+## Modes
+
+| The user says | Mode |
+|---|---|
+| `/team <task>`, with no live team | **Assemble** a team for the task, then **dispatch** the task to it. One gate covers both. |
+| `/team go [edits]` | Run the plan a `--plan` gate stopped at, applying any edits (a plain "go" works too). |
+| `/team assemble <goal or area>` | **Assemble** a standing team. Nothing runs yet. |
+| `--advisor` on assemble or `<task>` | Turn on opus advisor calls for the lead (see Models). Saved in `roster.md` as `advisor: on`, so later sessions keep it. |
+| `--worktree` on assemble or `<task>` | Code seats work in standing worktrees instead of your checkout (see the playbooks index, Where seats work). |
+| `/team ask <question>`, or "ask the team …" | **Ask**: route the question to the seats, relay their answers. |
+| `/team do <task>`, or any task while a team is live | **Dispatch** the task to the live team. |
+| A plain message while a team is awake | A **follow-up**: the route hook marks it for the team (see below). Treat it as `/team do`, `/team ask` or `/team status` by what it asks. |
+| `/team add …`, `/team drop …`, `/team swap …` | **Reshape** the roster. |
+| `/team status [--all]` | Show the status view (D5) for the latest job, or the team's whole history with `--all`. |
+| `/team disband` | **Disband**: clean up everything. |
+
+**A team is live** when `.team/<slug>/roster.md` exists in this repo with `status: live`. `.team/` is git-excluded, so `git ls-files` never shows it: start every `/team` turn with `grep -l 'status: live' .team/*/roster.md 2>/dev/null` before choosing a mode. Agent ids recorded in an earlier session are dead, so those seats start fresh (D3). When more than one team is live, ask which one, recommending the newest.
+
+**Follow-ups.** Once `/team` has run in a session, the skill's `scripts/route.py` hook reads every plain message (not `/` commands). While a live team is **awake**, it tells you to handle the message as its lead. A team falls **asleep** after 30 minutes with no log line and no routed message (or the minutes on a `roster.md` line `idle timeout: <minutes>`). The hook then logs `asleep` once and stops routing. The roster stays live, so the next `/team` command wakes it. The hook ends at `/clear` or `/resume`; the next `/team` command registers it again.
+
+**One team per repo, grown per task.** A follow-up, related or not, goes to the live team, never to a second team: D1 picks the playbook for the new task and adds the seats it lacks. A role is reused; its memory only when it helps (D3). Seats the task doesn't use stay idle and cost nothing. Assemble a second team only for separate work the user names as such, and in worktree mode.
+
+## Assemble
+
+### A1. Scope
+
+Read the task or goal, along with any issue or PR it references, and AGENTS.md / CLAUDE.md, the README, the package manifest and a file listing with line counts. When those settle every context signal below, skip the scout and say so in the gate. You may open one source file the task points at. When you would need more, spawn a **scout** instead (`team-reader`, haiku, low effort, read-only in your checkout, no seat spec) to map the code for you: where the work lives, the patterns already in use, how tests are written and run, and the **context signals** that set model and effort (the codebase's size and familiarity, test strength, risky domains in scope). Ask it for at most 40 lines with file paths, no file contents. After that, read a source file yourself only to settle a specific question the map raises. Answer every question you can from the repo yourself.
+
+Draft a **brief**: the goal, acceptance criteria, in and out of scope, the affected areas, the risks (security, data, privacy, money, prod, public API), and open questions.
+
+Done when every open question is one only the user can answer.
+
+### A2. Shape, size, type
+
+Run `sed -n '1,/^## Rules every/p'` on [`references/playbooks/index.md`](references/playbooks/index.md) every time, even when the job looks small or obvious, and pick the playbook by the job's **shape**, using its "Choosing a shape" questions. Read only the chosen playbook's file, plus the next one if you chain. Each playbook file gives its Seats table (count per size, default tier) and its Communication table (every path the team may use). Run the team exactly to those tables. For `/team assemble` with no single task, read no playbook file: staff a developer plus the seats the type modifiers imply, name the playbook each kind of request will use, and read a playbook's file at the first dispatch that uses it.
+
+Size the work, which sets headcount and gates within the playbook:
+
+| Size | Signals |
+|---|---|
+| **S** | One area, a few files, no design decision, no risk dimension, cheap to redo. |
+| **M** | One feature area across several files, or one risk dimension (auth, data shape, performance). |
+| **L** | Several modules or surfaces, product decisions to make, or high stakes. |
+
+When a case is borderline, size up when there is risk and size down when the change is cheap to redo. Tag the type (`ui`, `copy`, `backend`, `data`, `security`, `infra`, `bug`, `refactor`, pricing/billing) and apply the type modifiers from the index. Pick personas from [`references/personas/index.md`](references/personas/index.md) alone. Never read a persona file yourself: each seat reads its own, from the path in its seat spec. When you're unsure whether more agents will help, read [`references/research.md`](references/research.md) and choose the smaller team.
+
+Done when you have a playbook (or chain) whose file you have read, the number of the "Choosing a shape" question that matched, a size, type tags, the seats with their Communication rows and any named pairs, and, for parallel work, workstreams or shards with file ownership.
+
+### A3. Agent type, model, effort
+
+For each seat:
+
+1. **Agent type**: `team-builder` for a seat that writes code, `team-reader` for every other seat. The persona lives in the seat spec, not the agent type. The end user is the one exception, as the personas index says.
+2. **Tier**: start from the playbook's default tier for the seat, then apply the override signals in the index's "Model and effort" section to this codebase and task. Each override carries a one-line reason drawn from what you saw in A1.
+3. **Model and effort**: read them off the tier table. Pass both explicitly on every spawn (this skill is the instruction that authorizes setting `effort`), so what the gate shows is what runs.
+
+Done when every seat has an agent type, a model, an effort, and a reason for any override.
+
+### A4. Team gate
+
+Send the user one message:
+
+- **Plan**: the playbook file (for example `proposal.md`, matched by Choosing a shape question 1) and why the shape fits, size, type, and the deliverable (a PR per build task, or a written finding).
+- **Team** table, one row per seat:
+
+  Every persona is a name from the personas index table, and every seat label comes from the playbook's Seats table.
+
+  | Seat | Persona → agent type | Model | Effort | Works in | Purpose | Why this tier |
+  |---|---|---|---|---|---|---|
+  | `dev-api` | developer → `team-builder` | sonnet | medium | your checkout, on the task branch | builds the invite API | playbook default |
+  | `security` | security → `team-reader` | sonnet | xhigh | read-only (your checkout) | reviews token handling | up from deep: auth code has no tests |
+
+- **Cost**: the seat count, how many run at once, and the models (for example "2 sonnet seats and 1 haiku scout, 2 at once").
+- **Advisor**: "off" by default, with "`--advisor` turns it on for the lead". "on (lead only)" when the roster says `advisor: on`.
+- **Workspace**: "in place" (code seats work in your checkout, on the task's branch, one writer at a time; the checkout must be clean and left alone while a task runs) or "worktrees" with the reason (`--worktree`, or a playbook with parallel writers).
+- **Questions**: open questions from A1, numbered, each with your recommended answer, so the user can reply "yes to all".
+- Close with "Starting now." Under `--plan`, close with "Create this team and go?" and wait; apply any edits in the reply, such as a changed model or effort. Edits at this gate are free, because no seat has spawned yet. `/team assemble` closes with "Creating the team."
+
+Done when the gate is printed, and under `--plan`, approved.
+
+### A5. Set up
+
+1. Write the **team folder**, `.team/<slug>/`, for every team, including one assembled for a single question, and add `.team/` to `.git/info/exclude`:
+   - `brief.md`: the approved brief plus a **Decisions** log. Only you edit it.
+   - `contracts.md` (M and L): every interface that crosses a seat boundary, and file ownership. Only you edit it.
+   - `seats/<label>.md`: each seat's **seat spec** (template in [`references/protocol.md`](references/protocol.md)). You spawn the seat from it, in this session or a later one.
+   - `log.md`: the team's timeline, one timed line per event (format in `protocol.md`, Log). Only you write events; peers append their message lines.
+   - `roster.md`: `status: live`, then one row per seat with label, persona, agent type, model, effort, spec path, agent id (empty until spawned), worktree path and branch, status, and jobs done.
+2. In worktree mode only, create each code seat's **standing worktree** as the index defines it, install its dependencies the way the repo does (for example `npm ci`), and record the path and branch in `roster.md`. Worktrees are separate checkouts without `.team/`, so every spec and message gives **absolute paths** into your checkout.
+
+Spawn **lazily**: a seat is spawned on the first dispatch that uses it. For `/team <task>`, go straight to Dispatch.
+
+Done when the team folder and the seat specs exist, plus the worktrees in worktree mode. For `/team assemble`, report the roster in one short message and stop.
+
+## Dispatch (a task)
+
+### D1. Route
+
+Pick the playbook for this task from the index, and read its file if you haven't this session; it may differ from the one the team was assembled under. Add the task's section and acceptance criteria to `brief.md`. If it needs a seat the team lacks, or a higher tier, that seat gets a gate row. Otherwise print the build gate. The first task of `/team <task>` skips it, since the team gate covered it. Log the task's `plan` line (job `TASK <n>`, note: the task in a few words); it starts the task's clock in `/team status`.
+
+Map the code as A1 does: one source file yourself at most, a scout for more.
+
+Done when the gate is printed (approved, under `--plan`) and you know which seats it uses.
+
+### D2. Branch
+
+For a code task, create a fresh feature branch for it per proactive's commit and PR behaviour. Each task gets its own branch and its own PR.
+
+- **In place**: check `git status --porcelain` is empty (`.team/` is excluded), else stop and ask the user. Cut the task's branch from the base branch, never from the current HEAD (`git switch -c <branch> <base>`), so it carries no earlier task's commits. Code seats commit to it directly, one writer at a time.
+- **Worktrees**: each code seat's task message tells it to reset its worktree branch to the task's branch first. Send that only once D4 of its previous task has merged or discarded all of its work.
+
+### D3. Run
+
+Send each seat the **task message** from `protocol.md`. For each seat, choose **resume or fresh**:
+
+- **Resume** (`SendMessage` to its agent id) when the id is live, meaning you spawned or resumed it in this session, and the seat's earlier jobs bear on this one: the same code, feature or line of work.
+- **Fresh** (spawn from its seat spec) when the earlier jobs are unrelated, when the job needs an unbiased view (an end user or critic judging work it watched being built), when its `jobs done` reaches about 5, or when its id is not live. Give a fresh seat a 3-line summary of any earlier work it needs.
+
+To spawn, append the task message to the seat spec and pass the roster's `model` and `effort`. In the same command as each spawn or `SendMessage`, log the seat's `start` through `scripts/log.py` (protocol.md, Log); on a spawn, that command also writes the new id into the seat's `roster.md` row and sets its `jobs done` to 0. Log `done`, `question` or `blocked` when its report arrives. Run every seat the gate showed; if you drop one, say why in the report. Run seats in parallel when the playbook allows; in place, a writer never runs beside another writer.
+
+Work the **inbox** with the answer ladder in `protocol.md`. Log every answer that changes scope or a contract under Decisions, and tell every seat a contract change affects. Escalate to the user only on a proactive stop, batched into one message, with unblocked seats still working.
+
+Done when every seat used has reported `DONE` and each result meets its acceptance criteria.
+
+### D4. Integrate and verify
+
+For tasks whose deliverable is a written finding, skip to D5 and report the synthesis.
+
+1. In worktree mode, merge each seat's worktree branch into the task's feature branch, one workstream at a time. Resolve conflicts yourself, using `contracts.md` to decide who was right. In place, the seats' commits are already on it.
+2. Run lint, typecheck, build and tests, and fix what integration broke.
+3. Run the playbook's review gates. Send each finding to the seat that owns the file, or fix it yourself when the fix is small.
+4. With `advisor: on`, call the advisor before you ship a size L or risky task (see Models).
+
+Done when validation is green and every finding is fixed or rejected with a reason.
+
+### D5. Ship and report
+
+1. Commit, push and open the task's one PR, holding the brief, the playbook and seats, the decisions, the validation evidence and the follow-ups. Never merge.
+2. In one command: increment `jobs done` in each used seat's `roster.md` row, check every spawned seat's agent id is there, and, in place, switch your checkout back to the branch the user started on.
+3. Write the report in the shape of proactive's final report (Done, Verified, Decisions, Found work), plus **Team**: one line per seat used, and **Questions answered for you**: the count, plus the ones worth knowing.
+4. **Status view**: run `python3 <this skill's dir>/scripts/status.py .team/<slug>` and copy its output whole into a code block after the report: every line, bars included, exactly as printed. The user reads the chart itself. Only when that output has a line starting `unused in the last 10 jobs:`, add one line offering to drop the seats it names.
+5. End with proactive's single closing question. The team stays live.
+
+Done when your final message holds the report, `status.py`'s output copied whole in a code block, and the closing question.
+
+## Ask (a question)
+
+1. Pick the seats whose lens bears on the question, or every seat when the user says "ask the team". Route it even when you could answer it yourself: the user asked for the team's view.
+2. Send each seat the **ask message** from `protocol.md`, in parallel and independent: no seat sees another's answer. Spawn any seat without a live agent id from its spec. Log a `plan` line for the ask, a `start` per seat, then a `done` per seat as each report arrives (job `ASK <n>`).
+3. Relay in the format in `protocol.md`: each seat's answer, attributed, then your synthesis, then any disagreement and your call on it. End with the status view (D5).
+
+Done when the user has one answer that carries every consulted seat's view.
+
+## Reshape
+
+`add`, `drop` and `swap` change the roster; an added or up-tiered seat gets a gate row (Autonomy and stops). Dropping a seat removes its roster row and spec; a later task re-adds it from the persona if needed. Before a dropped seat's worktree (if any) is removed, its unmerged work is merged or the user agrees to discard it. Update `roster.md` and the seat specs.
+
+## Disband
+
+Merge or discard (asking the user) any unmerged seat work, remove every standing worktree and its branch (worktree mode), move `.team/<slug>/` out of the repo with `mv .team/<slug> "${TMPDIR:-/tmp}/team-<slug>-$(date +%s)"` (recoverable until the OS clears it), and confirm in one line with that path. Disband is the only cleanup: finishing a task leaves the team live.

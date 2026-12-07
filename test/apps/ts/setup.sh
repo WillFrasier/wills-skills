@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Copies the Shelf app into a fresh git repo outside this one, for /team test runs.
+# Usage: setup.sh [target-dir]   (default: ~/scratch/shelf)
+set -euo pipefail
+here="$(cd "$(dirname "$0")" && pwd)"
+repo_root="$(git -C "$here" rev-parse --show-toplevel)"
+target="${1:-$HOME/scratch/shelf}"
+mkdir -p "$(dirname "$target")"
+target="$(cd "$(dirname "$target")" && pwd)/$(basename "$target")"
+
+case "$target/" in "$repo_root"/*) echo "refusing: $target is inside $repo_root" >&2; exit 1;; esac
+if [ -e "$target" ]; then echo "refusing: $target exists; remove it first" >&2; exit 1; fi
+
+rsync -a --exclude node_modules "$here/app/" "$target/"
+cd "$target"
+git init -q -b main
+git add -A
+git -c user.name="Shelf" -c user.email="shelf@example.invalid" commit -qm "Initial commit"
+git init -q --bare "$target.origin.git"
+git remote add origin "$target.origin.git"
+git push -q -u origin main
+npm install --silent
+npm test >/dev/null 2>&1 && npx tsc --noEmit && echo "ready: $target (tests and typecheck green)"
+echo "origin is a local bare repo: pushes work, 'gh pr create' will not."

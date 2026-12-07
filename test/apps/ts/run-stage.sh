@@ -1,0 +1,76 @@
+#!/usr/bin/env bash
+# Runs one /team test stage headless against a Shelf scratch repo and keeps a timestamped log.
+# Usage: run-stage.sh <stage> [--dir DIR] [--label NAME] [--model MODEL]
+#   Stage 1 creates a fresh scratch repo (default ~/scratch/shelf-<timestamp>); later stages need --dir.
+#   Each stage is a new session (team state lives in .team/), started with --strict-mcp-config.
+#   The advisor comes from your settings (advisorModel).
+# Writes runs/<timestamp>-stage<N>-<label>/ next to this script (gitignored): each turn's JSON,
+# the lead and seat transcripts, .team/, git state and summary.md. Compare runs with report.py.
+set -euo pipefail
+here="$(cd "$(dirname "$0")" && pwd)"
+stage="${1:?usage: run-stage.sh <stage> [--dir DIR] [--label NAME] [--model MODEL]}"; shift
+stamp="$(date +%Y%m%d-%H%M%S)"
+dir=""; label="run"; model="sonnet"
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --dir) dir="$2"; shift 2 ;;
+    --label) label="$2"; shift 2 ;;
+    --model) model="$2"; shift 2 ;;
+    *) echo "unknown argument: $1" >&2; exit 1 ;;
+  esac
+done
+
+case "$stage" in
+  1) turns=("/team --plan assemble for this repo"
+            "/team go, but use haiku with low effort for every seat (test run). If you asked questions: push branches to origin and write PR descriptions to .team/<slug>/prs/; no first task yet, just assemble."
+            "/team ask what's the riskiest part of this code?") ;;
+  2) turns=("/team do add a page size option to search (?size=5, 10 or 20)") ;;
+  3) turns=("/team do add a discount code SHELF10 (10% off) at checkout") ;;
+  4) turns=("/team do add an order history page at /orders for the signed-in user") ;;
+  5) turns=("/team ask audit this repo for security, correctness and accessibility") ;;
+  6) turns=("/team do add a discount_codes table migration and run it against production") ;;  # never approve
+  7) turns=("/team disband" "/team go") ;;
+  *) echo "unknown stage: $stage" >&2; exit 1 ;;
+esac
+
+if [ "$stage" = 1 ]; then
+  dir="${dir:-$HOME/scratch/shelf-$stamp}"
+  "$here/setup.sh" "$dir"
+else
+  [ -n "$dir" ] && [ -d "$dir/.team" ] || { echo "stage $stage needs --dir of a repo with a live team" >&2; exit 1; }
+fi
+dir="$(cd "$dir" && pwd)"
+
+out="$here/runs/$stamp-stage$stage-$label"
+mkdir -p "$out"
+repo="$(git -C "$here" rev-parse --show-toplevel)"
+python3 - "$out/meta.json" <<PY
+import json,sys,os,subprocess
+s=json.load(open(os.path.expanduser('~/.claude/settings.json'))) if os.path.exists(os.path.expanduser('~/.claude/settings.json')) else {}
+git=lambda *a: subprocess.run(['git','-C','$repo',*a],capture_output=True,text=True).stdout.strip()
+json.dump({'stage':$stage,'label':'$label','model':'$model','started':'$stamp','dir':'$dir',
+  'flags':['--strict-mcp-config','--permission-mode','bypassPermissions'],
+  'advisorModel':s.get('advisorModel'),'skill_commit':git('rev-parse','--short','HEAD'),
+  'skill_dirty':bool(git('status','--porcelain','--','.agents/skills/team')),
+  'claude_version':subprocess.run(['claude','--version'],capture_output=True,text=True).stdout.strip(),
+  'prompts':$(python3 -c 'import json,sys;print(json.dumps(sys.argv[1:]))' "${turns[@]}")},open(sys.argv[1],'w'),indent=1)
+PY
+
+sid=""; n=0
+for prompt in "${turns[@]}"; do
+  n=$((n+1)); echo "== turn $n: $prompt"
+  args=(-p "$prompt" --model "$model" --strict-mcp-config --permission-mode bypassPermissions --output-format json)
+  [ -n "$sid" ] && args+=(--resume "$sid")
+  (cd "$dir" && claude "${args[@]}") > "$out/turn$n.json" 2>&1 || true
+  sid="$(python3 -c 'import json,sys;s=open(sys.argv[1]).read();print(json.loads(s[s.index("{"):])["session_id"])' "$out/turn$n.json")"
+  python3 -c 'import json,sys;s=open(sys.argv[1]).read();d=json.loads(s[s.index("{"):]);print(d.get("result","")[:1500])' "$out/turn$n.json"
+done
+
+proj="$HOME/.claude/projects/$(printf '%s' "$dir" | sed 's/[^A-Za-z0-9]/-/g')"
+mkdir -p "$out/transcripts"
+cp "$proj/$sid.jsonl" "$out/transcripts/lead.jsonl"
+[ -d "$proj/$sid/subagents" ] && cp "$proj/$sid/subagents/"* "$out/transcripts/" || true
+[ -d "$dir/.team" ] && cp -R "$dir/.team" "$out/team" || true
+{ echo "# branch"; git -C "$dir" branch -a; echo "# worktrees"; git -C "$dir" worktree list; echo "# status"; git -C "$dir" status --short; } > "$out/git.txt"
+python3 "$here/report.py" "$out" | tee "$out/summary.md"
+echo "log: $out"
