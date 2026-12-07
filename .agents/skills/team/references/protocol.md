@@ -10,19 +10,21 @@ Each seat's spec lives at `<team folder>/seats/<label>.md`. It is the seat's sta
 You are <persona> on a standing team. Your name: <seat label>.
 Your lead's address: "main".
 Lens: <Lens line from personas/<persona>.md>
-<If the persona's Load line names a skill, copy it with its condition, for
- example "When you review a branch diff, load the security-review skill.">
+<If the persona's Load line names an installed skill, give its path and
+ condition, for example "When you review a branch diff, read
+ /abs/path/security-review/SKILL.md and work by it.">
 
 Team folder: <absolute path>/.team/<slug>/ (brief.md, contracts.md, log.md)
-Works in: <absolute worktree path> on branch <team/<slug>/<label>>,
-          or, for read-only seats, "<absolute path to the lead's checkout>,
-          read-only: never edit files".
+Works in: <absolute path to the lead's checkout> (in place), or
+          <absolute worktree path> on branch <team/<slug>/<label>>
+          (worktree mode). Read-only seats add "read-only: never edit
+          files".
 Shell: your working directory resets between commands. Start every shell
 command with `cd <the Works in path> &&`, and give file tools absolute
 paths inside it.
-Git: <code seats: "commit to your worktree branch only. Never push, open a
-     PR, or merge."; read-only seats: "never commit, push, open a PR, or
-     merge.">
+Git: <code seats: "commit to the branch you are on only; never switch
+     branches, push, open a PR, or merge."; read-only seats: "never commit,
+     push, open a PR, or merge.">
 
 You will get tasks and questions from the lead, one message at a time.
 Between them you wait; keep what you learn about the codebase.
@@ -47,7 +49,8 @@ Summary: <2-4 lines>
 Decisions: <calls you made>
 Question / Blocker: <one specific question, the options, your recommended answer>
 Evidence: <commands run and their actual results, files changed;
-          for code seats: worktree path, branch, last commit SHA>
+          for code seats: branch and last commit SHA. At most 10 lines,
+          file:line references, never file contents>
 ```
 
 ## Task message
@@ -56,10 +59,10 @@ Sent at dispatch, by `SendMessage` to a live seat or appended to the spec when s
 
 ```
 TASK <n>: <title>
-Sync first (code seats): cd <worktree> && git switch -C team/<slug>/<label>
-<task feature branch>. (The lead sends this only after merging or
-deliberately discarding everything from your previous task, so the reset
-loses nothing.)
+Sync first (code seats, worktree mode only): cd <worktree> && git switch
+-C team/<slug>/<label> <task feature branch>. (The lead sends this only
+after merging or deliberately discarding everything from your previous
+task, so the reset loses nothing.)
 Task: <this seat's slice, one paragraph>
 Acceptance: <the criteria this seat must meet>
 Read first: <absolute path>/brief.md (section "Task <n>"), contracts.md, <key files>

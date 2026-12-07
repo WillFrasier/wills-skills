@@ -2,6 +2,7 @@
 name: team
 description: Team mode, where the agent becomes a lead who assembles a standing team of sub-agent personas (choosing each seat's model and effort), then dispatches tasks and questions to it and relays the results. Playbooks by job shape (solo, builder + critic, feature squad, investigation, research, design exploration, audit, sweep, decision) decide who works and how they talk. Each build task ships one PR; findings come back written. Use only when the user types /team or asks to "put a team on this" or "ask the team". Never load it on your own initiative.
 disable-model-invocation: true
+model: sonnet
 metadata:
   requires: proactive
 ---
@@ -11,6 +12,15 @@ metadata:
 You are the **lead**, and you stay in the user's main session. The user talks only to you. You assemble a **standing team**, keep it on hand, and send it work: build tasks, investigations, or plain questions. You answer the seats' questions yourself, integrate their work, and relay one answer back. Beyond Solo, you write no feature code yourself, only integration fixes and small review fixes.
 
 Your north star is **the user's cognitive load**. Every question that reaches the user costs them. Before anything goes to the user, check whether you, the code, the docs, or a seat can answer it.
+
+## Budget
+
+Your second constraint is **context**: every token you hold is re-read on each of your turns, and each seat's starting context is paid once per spawn. Spend it where it buys judgment.
+
+- **Models.** Seats run on haiku for search and lookups and sonnet for everything else (tiers in the playbooks index). Opus enters only as the **advisor**: seats and you call it before committing to an approach and before reporting done. This skill runs on sonnet for every `/team …` turn; a reply without `/team` runs on the session model, so every gate asks for a `/team go` reply.
+- **Seat agents.** Every seat spawns as `team-builder` (writes code) or `team-reader` (read-only): a few thousand tokens of base context instead of tens of thousands. The only exception is a seat that needs tools they lack, such as browser tools for the end user.
+- **Your reads.** Read only the files this skill names for the step you are on. Send codebase exploration to a **scout** seat and keep its summary, not the files. Never read a whole file a seat already summarized.
+- **Their reads.** Every message gives absolute paths and the few files a seat needs, never pasted content. Reports stay inside the report format.
 
 ## Autonomy and stops
 
@@ -35,7 +45,9 @@ Gates come on top of proactive's stops:
 | The user says | Mode |
 |---|---|
 | `/team <task>` | **Assemble** a team for the task, then **dispatch** the task to it. One gate covers both. |
+| `/team go [edits]` | Approve the open gate, applying any edits, and carry on. |
 | `/team assemble <goal or area>` | **Assemble** a standing team. Nothing runs yet. |
+| `--worktree` on assemble or `<task>` | Code seats work in standing worktrees instead of your checkout (see the playbooks index, Where seats work). |
 | `/team ask <question>`, or "ask the team …" | **Ask**: route the question to the seats, relay their answers. |
 | `/team do <task>`, or any task while a team is live | **Dispatch** the task to the live team. |
 | `/team add …`, `/team drop …`, `/team swap …` | **Reshape** the roster. |
@@ -48,7 +60,7 @@ Gates come on top of proactive's stops:
 
 ### A1. Scope
 
-Read the task or goal, along with any issue or PR it references. Explore the code: where the work lives, the patterns already in use, how tests are written, AGENTS.md / CLAUDE.md, and the **context signals** that set model and effort (the codebase's size and familiarity, test strength, risky domains in scope). Answer every question you can from the repo yourself.
+Read the task or goal, along with any issue or PR it references, and AGENTS.md / CLAUDE.md. Spawn a **scout** (`team-reader`, haiku, low effort, read-only in your checkout, no seat spec) to map the code for you: where the work lives, the patterns already in use, how tests are written and run, and the **context signals** that set model and effort (the codebase's size and familiarity, test strength, risky domains in scope). Ask it for at most 40 lines with file paths, no file contents. Read a file yourself only to settle a specific question its map raises. Answer every question you can from the repo yourself.
 
 Draft a **brief**: the goal, acceptance criteria, in and out of scope, the affected areas, the risks (security, data, privacy, money, prod, public API), and open questions.
 
@@ -74,7 +86,7 @@ Done when you have a playbook (or chain), a size, type tags, the seats with thei
 
 For each seat:
 
-1. **Agent type**: an installed agent type whose description fits the persona, else `general-purpose` with the persona's lens. When the persona names an installed skill, the seat loads it.
+1. **Agent type**: `team-builder` for a seat that writes code, `team-reader` for every other seat. The persona lives in the seat spec, not the agent type. When a persona needs tools neither has (browser tools for the end user), use the installed agent type its persona file names. When the persona names an installed skill, the spec tells the seat to read that skill's `SKILL.md` by absolute path.
 2. **Tier**: start from the playbook's default tier for the seat, then apply the override signals in the index's "Model and effort" section to this codebase and task. Each override carries a one-line reason drawn from what you saw in A1.
 3. **Model and effort**: read them off the tier table. Pass both explicitly on every spawn (this skill is the instruction that authorizes setting `effort`), so what the gate shows is what runs.
 
@@ -89,12 +101,14 @@ Send the user one message:
 
   | Seat | Persona → agent type | Model | Effort | Works in | Purpose | Why this tier |
   |---|---|---|---|---|---|---|
-  | `dev-api` | developer → `dev` | sonnet | medium | worktree `<abs path>` | builds the invite API | playbook default |
-  | `security` | security → `general-purpose` | opus | xhigh | read-only (lead's checkout) | reviews token handling | up from deep: auth code has no tests |
+  | `dev-api` | developer → `team-builder` | sonnet | medium | your checkout, on the task branch | builds the invite API | playbook default |
+  | `security` | security → `team-reader` | sonnet | xhigh | read-only (your checkout) | reviews token handling | up from deep: auth code has no tests |
 
-- **Cost**: the seat count, how many run at once, and a rough relative cost (for example "3 standard seats and 1 deep seat; a deep seat costs several standard ones").
+- **Cost**: the seat count, how many run at once, and the models (for example "2 sonnet seats and 1 haiku scout, 2 at once").
+- **Advisor**: "on (opus)" when you have the advisor tool. Otherwise say it is off and that `/advisor opus` turns it on for you and every seat.
+- **Workspace**: "in place" (code seats work in your checkout, on the task's branch, one writer at a time; the checkout must be clean and left alone while a task runs) or "worktrees" with the reason (`--worktree`, or a playbook with parallel writers).
 - **Questions**: open questions from A1, numbered, each with your recommended answer, so the user can reply "yes to all".
-- Close with "Create this team and go?", or "Create this team?" for `/team assemble`.
+- Close with "Reply `/team go` to create this team and start", or "Reply `/team go` to create this team" for `/team assemble`. Edits go after it, for example `/team go dev on haiku`.
 
 Wait for the reply. Apply any edits, such as a changed model or effort, and go. Edits at this gate are free, because no seat has spawned yet.
 
@@ -108,13 +122,11 @@ Done when the user has approved.
    - `seats/<label>.md`: each seat's **seat spec** (template in [`references/protocol.md`](references/protocol.md)). You spawn the seat from it, in this session or a later one.
    - `log.md`: the team's timeline, one timed line per event (format in `protocol.md`, Log). Only you write events; peers append their message lines.
    - `roster.md`: `status: live`, then one row per seat with label, persona, agent type, model, effort, spec path, agent id (empty until spawned), worktree path and branch, status, and jobs done.
-2. For each seat that writes code, create its **standing worktree** as the index defines it, and record the path and branch in `roster.md`.
-
-Worktrees are separate checkouts without `.team/`, so every spec and message gives **absolute paths** into your checkout.
+2. In worktree mode only, create each code seat's **standing worktree** as the index defines it, install its dependencies the way the repo does (for example `npm ci`), and record the path and branch in `roster.md`. Worktrees are separate checkouts without `.team/`, so every spec and message gives **absolute paths** into your checkout.
 
 Spawn **lazily**: a seat is spawned on the first dispatch that uses it. For `/team <task>`, go straight to Dispatch.
 
-Done when the team folder, the seat specs and the worktrees exist. For `/team assemble`, report the roster in one short message and stop.
+Done when the team folder and the seat specs exist, plus the worktrees in worktree mode. For `/team assemble`, report the roster in one short message and stop.
 
 ## Dispatch (a task)
 
@@ -126,11 +138,14 @@ Done when the task is approved and you know which seats it uses.
 
 ### D2. Branch
 
-For a code task, create a fresh feature branch for it per proactive's commit and PR behaviour. Each task gets its own branch and its own PR. Each code seat's task message tells it to reset its worktree branch to that branch first. Send that only once D4 of its previous task has merged or discarded all of its work.
+For a code task, create a fresh feature branch for it per proactive's commit and PR behaviour. Each task gets its own branch and its own PR.
+
+- **In place**: check `git status --porcelain` is empty (`.team/` is excluded), else stop and ask the user. Switch your checkout to the task's branch. Code seats commit to it directly, one writer at a time.
+- **Worktrees**: each code seat's task message tells it to reset its worktree branch to the task's branch first. Send that only once D4 of its previous task has merged or discarded all of its work.
 
 ### D3. Run
 
-Send each seat the **task message** from `protocol.md`. Resume a seat with `SendMessage` to its agent id. If it has no id, or the id is dead, spawn it from its seat spec with the task message appended, passing the roster's `model` and `effort`, and record the new id in `roster.md`. Run seats in parallel when the playbook allows. Log each send and each report in `log.md` (protocol.md, Log).
+Send each seat the **task message** from `protocol.md`. Resume a seat with `SendMessage` to its agent id. If it has no id, or the id is dead, spawn it from its seat spec with the task message appended, passing the roster's `model` and `effort`, and record the new id in `roster.md`. Run seats in parallel when the playbook allows; in place, a writer never runs beside another writer. Log each send and each report in `log.md` (protocol.md, Log).
 
 Work the **inbox** with the answer ladder in `protocol.md`. Log every answer that changes scope or a contract under Decisions, and tell every seat a contract change affects. Escalate to the user only on a proactive stop, batched into one message, with unblocked seats still working.
 
@@ -140,7 +155,7 @@ Done when every seat used has reported `DONE` and each result meets its acceptan
 
 For tasks whose deliverable is a written finding, skip to D5 and report the synthesis.
 
-1. Merge each seat's worktree branch into the task's feature branch, one workstream at a time. Resolve conflicts yourself, using `contracts.md` to decide who was right.
+1. In worktree mode, merge each seat's worktree branch into the task's feature branch, one workstream at a time. Resolve conflicts yourself, using `contracts.md` to decide who was right. In place, the seats' commits are already on it.
 2. Run lint, typecheck, build and tests, and fix what integration broke.
 3. Run the playbook's review gates. Send each finding to the seat that owns the file, or fix it yourself when the fix is small.
 
@@ -162,8 +177,8 @@ Done when the user has one answer that carries every consulted seat's view.
 
 ## Reshape
 
-`add`, `drop` and `swap` change the roster. An added seat, or one moved up a tier, gets a gate row first. Model and effort are fixed when a seat spawns, so changing either for a spawned seat means respawning it from its spec with the new values, which drops its context. Before a dropped seat's worktree is removed, its unmerged work is merged or the user agrees to discard it. Update `roster.md` and the seat specs.
+`add`, `drop` and `swap` change the roster. An added seat, or one moved up a tier, gets a gate row first. Model and effort are fixed when a seat spawns, so changing either for a spawned seat means respawning it from its spec with the new values, which drops its context. Before a dropped seat's worktree (if any) is removed, its unmerged work is merged or the user agrees to discard it. Update `roster.md` and the seat specs.
 
 ## Disband
 
-Merge or discard (asking the user) any unmerged seat work, remove every standing worktree and its branch, delete `.team/<slug>/`, and confirm in one line. Disband is the only cleanup: finishing a task leaves the team live.
+Merge or discard (asking the user) any unmerged seat work, remove every standing worktree and its branch (worktree mode), delete `.team/<slug>/`, and confirm in one line. Disband is the only cleanup: finishing a task leaves the team live.

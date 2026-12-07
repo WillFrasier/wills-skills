@@ -73,11 +73,11 @@ Each seat in a playbook's Seats table has a default **tier**. The tier maps to t
 
 | Tier | Model | Effort | Default for |
 |---|---|---|---|
-| **deep** | `opus` | `high` | judgment seats whose mistakes are costly or invisible: critics, security, architect, code reviewer, investigators, judges, advocates |
+| **deep** | `sonnet` | `high` | judgment seats whose mistakes are costly or invisible: critics, security, architect, code reviewer, investigators, judges, advocates |
 | **standard** | `sonnet` | `medium` | builders and most specialists: developers, QA, UX, PM, researchers, designers |
-| **light** | `haiku` | `low` | mechanical work against a proven recipe: sweep workers, short lookups |
+| **light** | `haiku` | `low` | search and lookups (the scout), and mechanical work against a proven recipe (sweep workers) |
 
-The Agent tool also offers `fable` as a model and `max` as an effort. Use them only when the user asks for them or edits this table.
+Opus is the **advisor**, not a seat model: every seat inherits the session's advisor and calls it at its decision points, which buys opus judgment for a fraction of an opus seat. Use `opus`, `fable` or `max` for a seat only when the user asks for them or edits this table.
 
 **Override signals.** Start from the default. Move a seat **up** one tier, or raise only its effort one step, for each signal that applies to its slice:
 
@@ -94,12 +94,14 @@ Move a seat **down** one tier, or lower only its effort, when:
 
 Moving **up** from deep raises effort one step, to `xhigh`, and never further. Never move a deep critic or the code reviewer below standard. Every override shows its signal in the gate's "Why this tier" column.
 
-## Worktrees
+## Where seats work
 
-A seat whose Spawn column says **worktree** works in a **standing worktree** that the lead creates at assemble, not in the Agent tool's built-in isolation (which removes an unchanged worktree, so it can vanish between tasks):
+**In place** is the default. Code seats work in the lead's checkout on the task's feature branch and commit there, one writer at a time. Read-only seats run beside them freely. There is nothing to merge, and nothing to install.
+
+**Worktree mode** applies when the user passes `--worktree`, or when the playbook's Spawn column says **parallel writers** (feature squad, design exploration, sweep). The gate says which and why. Each code seat then works in a **standing worktree** that the lead creates at assemble, not in the Agent tool's built-in isolation (which removes an unchanged worktree, so it can vanish between tasks):
 
 ```
 git worktree add <repo parent>/<repo>-team-<slug>-<label> -b team/<slug>/<label>
 ```
 
-The worktree lives until the seat is dropped or the team disbands. At each dispatch the seat resets it to the task's feature branch, after the lead has merged or discarded the seat's previous work. Every seat that writes code gets one, even a lone builder, so the lead's checkout stays free for integration and review.
+After creating it, the lead installs its dependencies the way the repo does. The worktree lives until the seat is dropped or the team disbands. At each dispatch the seat resets it to the task's feature branch, after the lead has merged or discarded the seat's previous work.

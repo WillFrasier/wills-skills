@@ -10,7 +10,7 @@
 | `pm` | pm | standard | if scope is open | 1 | define | read-only | a spec section, proposed to the lead |
 | `architect` | architect | deep | 1 | 1 | define | read-only | a draft of `contracts.md`, proposed to the lead |
 | `ux` | ux-designer | standard | if UI is involved | if UI is involved | define, verify | read-only | a screen spec, proposed to the lead |
-| `dev-<stream>` | developer | standard | 2 | 3–4 | build | standing worktree, background, in parallel | the files `contracts.md` assigns it |
+| `dev-<stream>` | developer | standard | 2 | 3–4 | build | parallel writers (worktree), background | the files `contracts.md` assigns it |
 | `qa` | qa | standard | 1 | 1 | verify | after integration | test files, if assigned |
 | `end-user` | end-user | standard | – | if UI is involved | verify | after integration | nothing |
 | `reviewer` | code-reviewer | deep | 1 | 1 | verify | after integration | nothing |

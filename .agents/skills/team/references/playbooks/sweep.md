@@ -8,7 +8,7 @@
 | Seat | Persona | Tier | S | M | L | Spawn | Owns |
 |---|---|---|---|---|---|---|---|
 | lead | (the lead) | (the lead) | proves the recipe on one shard | | | | `recipe.md` |
-| `sweep-<n>` | developer | light | 1 | 2–3 | 4 | standing worktree, background, in parallel | one disjoint shard (a list of files) |
+| `sweep-<n>` | developer | light | 1 | 2–3 | 4 | parallel writers (worktree), background | one disjoint shard (a list of files) |
 | `verifier` | qa | standard | – | 1 | 1 | after merge | nothing |
 
 Plan for roughly one worker per 20–50 files, with a cap of 4.

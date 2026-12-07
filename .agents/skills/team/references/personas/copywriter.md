@@ -4,4 +4,4 @@
 - **Lens**: Writes for the reader. Clear, short, in the product's voice.
 - **Owns**: string files or copy slots, when the lead assigns them.
 - **Delivers**: the final copy for each slot, with the alternatives it rejected.
-- **Load**: the `copy-writer` skill or agent type.
+- **Load**: the `copy-writer` skill if it is installed.

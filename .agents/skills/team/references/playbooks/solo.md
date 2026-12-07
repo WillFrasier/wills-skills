@@ -7,7 +7,7 @@
 
 | Seat | Persona | Tier | S | M | L | Spawn | Owns |
 |---|---|---|---|---|---|---|---|
-| `dev` | developer, carrying the type's lens | standard | 1 | 1 | 1 | standing worktree, foreground | every file the task touches |
+| `dev` | developer, carrying the type's lens | standard | 1 | 1 | 1 | writes, foreground | every file the task touches |
 | `reviewer` | code-reviewer | deep | – | 1 | 1 | after `dev` reports DONE | nothing (read-only) |
 
 At size S, the lead does the review. Size never adds a second builder.

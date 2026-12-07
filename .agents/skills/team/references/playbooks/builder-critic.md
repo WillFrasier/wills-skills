@@ -7,7 +7,7 @@
 
 | Seat | Persona | Tier | S | M | L | Spawn | Owns |
 |---|---|---|---|---|---|---|---|
-| `dev` | developer | standard | 1 | 1 | 1 | standing worktree | the task's files |
+| `dev` | developer | standard | 1 | 1 | 1 | writes | the task's files |
 | `critic` | the persona that matches the risk (security, ux-designer, architect for performance or data) | deep | 1 | 1 | 1 | read-only | nothing |
 | `critic-2` | the persona for a second risk dimension | deep | – | – | 0–1 | read-only | nothing |
 | `reviewer` | code-reviewer | deep | – | 1 | 1 | after the critic passes the work | nothing |
