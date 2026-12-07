@@ -27,6 +27,7 @@ WORK, WAIT, IDLE = "█", "░", " "
 WORKING = {"start", "answer"}
 STOPPED = {"done", "question", "blocked"}
 GROUP = {"team", "lead"}
+UNUSED_AFTER = 10
 
 # $ per million tokens: input, output, cache read, cache write 5m, cache write 1h.
 # Fitted to Claude Code's own list-price costUSD; within about 1% on logged runs.
@@ -265,6 +266,14 @@ def main():
         money = f" · ${seat_cost:.2f}" if seat_cost else ""
         print(f"{s['label']:<{label_w}}  {job:<{job_w}} |{''.join(cells)}| "
               f"busy {fmt_minutes(busy)} · idle {fmt_minutes(idle)}{extra}{money}")
+
+    jobs = list(dict.fromkeys(e["job"] for e in events if e["job"] not in ("", "-")))
+    if len(jobs) > UNUSED_AFTER:
+        recent = set(jobs[-UNUSED_AFTER:])
+        unused = [s["label"] for s in seats
+                  if not any(e["seat"] == s["label"] and e["job"] in recent for e in events)]
+        if unused:
+            print(f"\nunused in the last {UNUSED_AFTER} jobs: {', '.join(unused)}")
 
 
 if __name__ == "__main__":

@@ -117,7 +117,7 @@ Disagreement: <who differs, on what, and your call>   (omit if none)
 
 ## The inbox
 
-A sub-agent usually can't pause mid-run and wait for an answer. It ends its turn with a report, and the lead continues it with `SendMessage` to its agent id (from `roster.md`), which resumes it with its context intact. Spawning a fresh agent for a follow-up is a last resort, because the new agent loses everything the old one learned.
+A sub-agent usually can't pause mid-run and wait for an answer. It ends its turn with a report, and the lead continues it with `SendMessage` to its agent id (from `roster.md`), which resumes it with its context intact. Within a task, spawning a fresh agent for a follow-up is a last resort, because the new agent loses everything the old one learned.
 
 | Report | Lead action |
 |---|---|
@@ -157,5 +157,5 @@ A request to change `contracts.md` is a `QUESTION`. When you approve one:
 
 - **Stalled seat.** If an agent returns twice without progress, re-brief it with sharper acceptance criteria, or take the slice back and re-staff it.
 - **Size drift.** If the work turns out to be a different size or shape than planned (S becoming M, or Solo turning into an Investigation), send the user a one-line re-confirm with the new roster and your recommendation. Keep the seats that aren't affected working while you wait.
-- **Long-lived seats.** After about 5 jobs, or when a seat starts forgetting its spec or mixing up tasks, restart it: spawn a fresh agent from its spec, give it a 3-line summary of what it built, and replace its agent id in `roster.md`.
+- **Long-lived seats.** When a seat starts forgetting its spec or mixing up tasks, start it fresh (SKILL.md D3, resume or fresh).
 - **Agent count.** Keep the agent count to what the plan approved. Short-lived lookups (rung 4 and rung 5) don't count against it. Adding any other seat within the same size gets logged under Decisions and mentioned in the report.
