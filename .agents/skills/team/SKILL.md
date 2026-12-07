@@ -5,6 +5,11 @@ disable-model-invocation: true
 model: sonnet
 metadata:
   requires: proactive
+hooks:
+  UserPromptSubmit:
+    - hooks:
+        - type: command
+          command: 'python3 "${CLAUDE_SKILL_DIR:-$HOME/.claude/skills/team}/scripts/route.py"'
 ---
 
 # team: assemble and lead a team of sub-agents
@@ -62,11 +67,16 @@ Proactive's stop conditions (production, destructive or irreversible actions, se
 | `--worktree` on assemble or `<task>` | Code seats work in standing worktrees instead of your checkout (see the playbooks index, Where seats work). |
 | `/team ask <question>`, or "ask the team …" | **Ask**: route the question to the seats, relay their answers. |
 | `/team do <task>`, or any task while a team is live | **Dispatch** the task to the live team. |
+| A plain message while a team is awake | A **follow-up**: the route hook marks it for the team (see below). Treat it as `/team do`, `/team ask` or `/team status` by what it asks. |
 | `/team add …`, `/team drop …`, `/team swap …` | **Reshape** the roster. |
 | `/team status [--all]` | Show the status view (D5) for the latest job, or the team's whole history with `--all`. |
 | `/team disband` | **Disband**: clean up everything. |
 
 **A team is live** when `.team/<slug>/roster.md` exists in this repo with `status: live`. `.team/` is git-excluded, so `git ls-files` never shows it: start every `/team` turn with `grep -l 'status: live' .team/*/roster.md 2>/dev/null` before choosing a mode. Agent ids recorded in an earlier session are dead: respawn each seat from its spec file on its next dispatch. When more than one team is live, ask which one, recommending the newest.
+
+**Follow-ups.** Once `/team` has run in a session, the skill's `scripts/route.py` hook reads every plain message (not `/` commands). While a live team is **awake**, it tells you to handle the message as its lead. A team falls **asleep** after 30 minutes with no log line and no routed message (or the minutes on a `roster.md` line `idle timeout: <minutes>`). The hook then logs `asleep` once and stops routing. The roster stays live, so the next `/team` command wakes it. The hook ends at `/clear` or `/resume`; the next `/team` command registers it again.
+
+**One team per repo, grown per task.** A bigger follow-up goes to the live team, never to a second team: D1 picks the playbook for the new task and adds the seats it lacks. Seats the task doesn't use stay idle and cost nothing, and seats it reuses keep what they learned. Assemble a second team only for separate work the user names as such, and in worktree mode.
 
 ## Assemble
 
