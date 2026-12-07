@@ -168,8 +168,8 @@ For a code task, create a fresh feature branch for it per proactive's commit and
 
 Send each seat the **task message** from `protocol.md`. For each seat, choose **resume or fresh**:
 
-- **Resume** (`SendMessage` to its agent id) when the seat's earlier jobs bear on this one: the same code, feature or line of work.
-- **Fresh** (spawn from its seat spec) when the earlier jobs are unrelated, when the job needs an unbiased view (an end user or critic judging work it watched being built), when its `jobs done` reaches about 5, or when it has no live id. Give a fresh seat a 3-line summary of any earlier work it needs.
+- **Resume** (`SendMessage` to its agent id) when the id is live, meaning you spawned or resumed it in this session, and the seat's earlier jobs bear on this one: the same code, feature or line of work.
+- **Fresh** (spawn from its seat spec) when the earlier jobs are unrelated, when the job needs an unbiased view (an end user or critic judging work it watched being built), when its `jobs done` reaches about 5, or when its id is not live. Give a fresh seat a 3-line summary of any earlier work it needs.
 
 To spawn, append the task message to the seat spec and pass the roster's `model` and `effort`. In the same command as each spawn or `SendMessage`, log the seat's `start` through `scripts/log.py` (protocol.md, Log); on a spawn, that command also writes the new id into the seat's `roster.md` row and sets its `jobs done` to 0. Log `done`, `question` or `blocked` when its report arrives. Run every seat the gate showed; if you drop one, say why in the report. Run seats in parallel when the playbook allows; in place, a writer never runs beside another writer.
 
@@ -190,9 +190,13 @@ Done when validation is green and every finding is fixed or rejected with a reas
 
 ### D5. Ship and report
 
-Commit, push and open the task's one PR, holding the brief, the playbook and seats, the decisions, the validation evidence and the follow-ups. Never merge.
+1. Commit, push and open the task's one PR, holding the brief, the playbook and seats, the decisions, the validation evidence and the follow-ups. Never merge.
+2. In one command: increment `jobs done` in each used seat's `roster.md` row, check every spawned seat's agent id is there, and, in place, switch your checkout back to the branch the user started on.
+3. Write the report in the shape of proactive's final report (Done, Verified, Decisions, Found work), plus **Team**: one line per seat used, and **Questions answered for you**: the count, plus the ones worth knowing.
+4. Run `python3 <this skill's dir>/scripts/status.py .team/<slug>` and paste its output verbatim in a code block after the report. When it lists seats unused in the last 10 jobs, add one line offering to drop them.
+5. End with proactive's single closing question. The team stays live.
 
-Report in the shape of proactive's final report (Done, Verified, Decisions, Found work), plus **Team**: one line per seat used, and **Questions answered for you**: the count, plus the ones worth knowing. In one command, increment jobs done in each used seat's `roster.md` row and check every spawned seat's agent id is there; this is how the next session resumes the team. In place, switch your checkout back to the branch the user started on. Then show the **status view**: run `python3 <this skill's dir>/scripts/status.py .team/<slug>` and paste its output verbatim in a code block (the task's seat timeline, wall time and estimated cost). When it lists seats unused in the last 10 jobs, add one line offering to drop them. End with proactive's single closing question. The team stays live.
+Done when your final message holds the report, the status view's code block, and the closing question.
 
 ## Ask (a question)
 
