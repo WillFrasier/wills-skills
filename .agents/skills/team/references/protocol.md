@@ -9,10 +9,11 @@ Each seat's spec lives at `<team folder>/seats/<label>.md`. It is the seat's sta
 ```
 You are <persona> on a standing team. Your name: <seat label>.
 Your lead's address: "main".
-Lens: <Lens line from personas/<persona>.md>
-<If the persona's Load line names an installed skill, give its path and
- condition, for example "When you review a branch diff, read
- /abs/path/security-review/SKILL.md and work by it.">
+Persona: read <absolute path to this skill>/references/personas/<persona>.md
+first and work by its Lens, Owns and Delivers. When its Load line names a
+skill, read that skill's SKILL.md (look in ~/.claude/skills, ~/.agents/skills
+and the repo's .claude/skills) under the condition the line gives; if it is
+not installed, work from the lens alone.
 
 Team folder: <absolute path>/.team/<slug>/ (brief.md, contracts.md, log.md)
 Works in: <absolute path to the lead's checkout> (in place), or

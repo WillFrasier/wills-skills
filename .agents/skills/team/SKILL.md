@@ -69,7 +69,7 @@ Done when every open question is one only the user can answer.
 
 ### A2. Shape, size, type
 
-Read [`references/playbooks/index.md`](references/playbooks/index.md) and pick the playbook by the job's **shape**, using its "Choosing a shape" questions. Read only the chosen playbook's file, plus the next one if you chain. Each playbook file gives its Seats table (count per size, default tier) and its Communication table (every path the team may use). Run the team exactly to those tables. For `/team assemble` with no single task, staff for the shapes the goal implies and name the playbook each kind of request will use.
+Read the top of [`references/playbooks/index.md`](references/playbooks/index.md), down to its Rules heading, and pick the playbook by the job's **shape**, using its "Choosing a shape" questions. Read only the chosen playbook's file, plus the next one if you chain. Each playbook file gives its Seats table (count per size, default tier) and its Communication table (every path the team may use). Run the team exactly to those tables. For `/team assemble` with no single task, read no playbook file: staff a developer plus the seats the type modifiers imply, name the playbook each kind of request will use, and read a playbook's file at the first dispatch that uses it.
 
 Size the work, which sets headcount and gates within the playbook:
 
@@ -79,7 +79,7 @@ Size the work, which sets headcount and gates within the playbook:
 | **M** | One feature area across several files, or one risk dimension (auth, data shape, performance). |
 | **L** | Several modules or surfaces, product decisions to make, or high stakes. |
 
-When a case is borderline, size up when there is risk and size down when the change is cheap to redo. Tag the type (`ui`, `copy`, `backend`, `data`, `security`, `infra`, `bug`, `refactor`, pricing/billing) and apply the type modifiers from the index. Look up personas in [`references/personas/index.md`](references/personas/index.md), then read only the files for the personas you staff. When you're unsure whether more agents will help, read [`references/research.md`](references/research.md) and choose the smaller team.
+When a case is borderline, size up when there is risk and size down when the change is cheap to redo. Tag the type (`ui`, `copy`, `backend`, `data`, `security`, `infra`, `bug`, `refactor`, pricing/billing) and apply the type modifiers from the index. Pick personas from [`references/personas/index.md`](references/personas/index.md) alone. Never read a persona file yourself: each seat reads its own, from the path in its seat spec. When you're unsure whether more agents will help, read [`references/research.md`](references/research.md) and choose the smaller team.
 
 Done when you have a playbook (or chain), a size, type tags, the seats with their Communication rows and any named pairs, and, for parallel work, workstreams or shards with file ownership.
 
@@ -87,7 +87,7 @@ Done when you have a playbook (or chain), a size, type tags, the seats with thei
 
 For each seat:
 
-1. **Agent type**: `team-builder` for a seat that writes code, `team-reader` for every other seat. The persona lives in the seat spec, not the agent type. When a persona needs tools neither has (browser tools for the end user), use the installed agent type its persona file names. When the persona names an installed skill, the spec tells the seat to read that skill's `SKILL.md` by absolute path.
+1. **Agent type**: `team-builder` for a seat that writes code, `team-reader` for every other seat. The persona lives in the seat spec, not the agent type. The end user is the one exception, as the personas index says.
 2. **Tier**: start from the playbook's default tier for the seat, then apply the override signals in the index's "Model and effort" section to this codebase and task. Each override carries a one-line reason drawn from what you saw in A1.
 3. **Model and effort**: read them off the tier table. Pass both explicitly on every spawn (this skill is the instruction that authorizes setting `effort`), so what the gate shows is what runs.
 
@@ -133,7 +133,7 @@ Done when the team folder and the seat specs exist, plus the worktrees in worktr
 
 ### D1. Route
 
-Pick the playbook for this task from the index; it may differ from the one the team was assembled under. Add the task's section and acceptance criteria to `brief.md`. If it needs a seat the team lacks, or a higher tier, that seat gets a gate row. Otherwise send the one-line build gate. The first task of `/team <task>` skips it, since the team gate covered it.
+Pick the playbook for this task from the index, and read its file if you haven't this session; it may differ from the one the team was assembled under. Add the task's section and acceptance criteria to `brief.md`. If it needs a seat the team lacks, or a higher tier, that seat gets a gate row. Otherwise send the one-line build gate. The first task of `/team <task>` skips it, since the team gate covered it.
 
 Done when the task is approved and you know which seats it uses.
 

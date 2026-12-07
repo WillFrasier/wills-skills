@@ -1,8 +1,8 @@
 # Personas index
 
-The playbook's Seats table decides who is staffed and how many, per size. A persona's "Seat when" line applies only when a type modifier might add that seat. Use this list to find the files. Then read **only** the files for the personas you are staffing. Each file gives the persona's lens (paste it into the seat spec), what it owns, what it delivers, and any installed skill it reads.
+The playbook's Seats table decides who is staffed and how many, per size. A persona's "Seat when" line applies only when a type modifier might add that seat. The lead picks personas from this table alone and never reads a persona file: the seat spec gives each seat its file's path, and the seat reads its own lens, what it owns, what it delivers, and any installed skill it reads.
 
-Read-only personas never edit product code. They report findings, and the lead routes each one to the seat that owns the file. Every seat spawns as `team-builder` or `team-reader` with the persona's lens in its seat spec; only a persona whose Load line names an agent type differs.
+Read-only personas never edit product code. They report findings, and the lead routes each one to the seat that owns the file. A seat that writes code spawns as `team-builder`, every other seat as `team-reader`. The end user is the exception: it needs browser tools, so it spawns as an installed `end-user` agent type, else `general-purpose`.
 
 | Persona | File | Lens in a word | Writes code? |
 |---|---|---|---|
