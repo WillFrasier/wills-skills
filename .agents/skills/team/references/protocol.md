@@ -76,10 +76,11 @@ lead will send you dev-api's agent id once it is spawned.">
 
 ## Log
 
-`<team folder>/log.md` is the team's timeline. `/team status` draws from it, so log every event as it happens, one line each, with the time from `date -u +%FT%TZ` (batch it into the same shell call as the message or roster update):
+`<team folder>/log.md` is the team's timeline, and the status view draws from it. Log every event as it happens with `python3 <skill dir>/scripts/log.py <team folder> <seat> <event> <job> <note>`, in the same shell call as the message or roster update. The script stamps the clock time; a typed time puts the chart wrong. It writes:
 
 ```
 <time> | <seat> | <event> | <job> | <note>
+2026-12-06T14:02:05Z | lead | plan | TASK 2 | page size
 2026-12-06T14:02:11Z | dev | start | TASK 2 | page size
 2026-12-06T14:09:40Z | dev | question | TASK 2 | allowed sizes?
 2026-12-06T14:10:05Z | dev | answer | TASK 2 | 5, 10, 20
@@ -88,6 +89,7 @@ lead will send you dev-api's agent id once it is spawned.">
 
 | Event | When |
 |---|---|
+| `plan` | you print a task's gate or open an ask (seat `lead`) |
 | `start` | you send a seat a task or ask message, or spawn it with one |
 | `answer` | you resume a seat after its question |
 | `done`, `question`, `blocked` | the seat's report arrives |

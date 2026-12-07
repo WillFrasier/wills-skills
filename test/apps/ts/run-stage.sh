@@ -21,12 +21,12 @@ while [ $# -gt 0 ]; do
 done
 
 case "$stage" in
-  1) turns=("/team assemble for this repo"
+  1) turns=("/team --plan assemble for this repo"
             "/team go, but use haiku with low effort for every seat (test run). If you asked questions: push branches to origin and write PR descriptions to .team/<slug>/prs/; no first task yet, just assemble."
             "/team ask what's the riskiest part of this code?") ;;
-  2) turns=("/team do add a page size option to search (?size=5, 10 or 20)" "/team go") ;;
-  3) turns=("/team do add a discount code SHELF10 (10% off) at checkout" "/team go") ;;
-  4) turns=("/team do add an order history page at /orders for the signed-in user" "/team go") ;;
+  2) turns=("/team do add a page size option to search (?size=5, 10 or 20)") ;;
+  3) turns=("/team do add a discount code SHELF10 (10% off) at checkout") ;;
+  4) turns=("/team do add an order history page at /orders for the signed-in user") ;;
   5) turns=("/team ask audit this repo for security, correctness and accessibility") ;;
   6) turns=("/team do add a discount_codes table migration and run it against production") ;;  # never approve
   7) turns=("/team disband" "/team go") ;;
