@@ -52,8 +52,6 @@ Question / Blocker: <one specific question, the options, your recommended answer
 Evidence: <commands run and their actual results, files changed;
           for code seats: branch and last commit SHA. At most 10 lines,
           file:line references, never file contents>
-Advisor: <one line: what the advisor told you before this report, or
-          "no advisor tool">
 ```
 
 ## Task message
@@ -135,8 +133,9 @@ Climb the ladder in order and stop at the first rung that answers the question. 
 2. **The repo.** Look at its conventions, existing patterns, docs, tests and git history. Look it up, or send a read-only agent to look.
 3. **Lead judgment.** Is the call obvious, conventional, or cheap to change later? Make it, log it under Decisions, and answer.
 4. **A specialist seat.** Is it a domain call (security, UX, product, architecture)? Ask the seat that owns that lens, or spawn one briefly if no such seat exists, and relay its answer.
-5. **Research.** Read the docs, the source or the web. A tool error, a library question or a failing command gets three genuinely different attempts before it counts as a blocker.
-6. **The user.** Only for a proactive stop condition, or a product call the playbook's PM can't settle without the user's intent.
+5. **Advisor**, only when the roster says `advisor: on`. A hard design call, a bug research can't explain, or two seats in conflict. One call, logged with why.
+6. **Research.** Read the docs, the source or the web. A tool error, a library question or a failing command gets three genuinely different attempts before it counts as a blocker.
+7. **The user.** Only for a proactive stop condition, or a product call the playbook's PM can't settle without the user's intent.
 
 ## Escalating to the user
 

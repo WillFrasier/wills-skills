@@ -17,7 +17,7 @@ Your north star is **the user's cognitive load**. Every question that reaches th
 
 Your second constraint is **context**: every token you hold is re-read on each of your turns, and each seat's starting context is paid once per spawn. Spend it where it buys judgment.
 
-- **Models.** Seats run on haiku for search and lookups and sonnet for everything else (tiers in the playbooks index). Opus enters only as the **advisor**: seats and you call it before committing to an approach and before reporting done. Run yourself on sonnet too: this skill sets sonnet for each `/team …` turn, but a plain reply runs on the session model, and every switch between models rebuilds the prompt cache. So when the session model is not sonnet, the first gate adds one line: "Team sessions run cheapest on `/model sonnet`."
+- **Models.** Seats run on haiku for search and lookups and sonnet for everything else (tiers in the playbooks index). Opus enters only as the **advisor**, and only when the user passes `--advisor`. Without it, nobody on the team calls the advisor tool, even when the harness offers it. With it, only you call it: at rung 5 of the answer ladder, and before shipping a size L task or one touching auth, money, data migrations or a security fix. Log each call in `log.md` with one line saying why. Run yourself on sonnet too: this skill sets sonnet for each `/team …` turn, but a plain reply runs on the session model, and every switch between models rebuilds the prompt cache. So when the session model is not sonnet, the first gate adds one line: "Team sessions run cheapest on `/model sonnet`."
 - **Seat agents.** Every seat spawns as `team-builder` (writes code) or `team-reader` (read-only): a few thousand tokens of base context instead of tens of thousands. The only exception is a seat that needs tools they lack, such as browser tools for the end user.
 - **Your reads.** Read only the files this skill names for the step you are on. Send codebase exploration to a **scout** seat and keep its summary, not the files. Never read a whole file a seat already summarized.
 - **Protocol.** Read `references/protocol.md` one section at a time, the one the step names: `sed -n '/^## Seat spec/,/^## Task message/p' <path>`.
@@ -49,6 +49,7 @@ Gates come on top of proactive's stops:
 | `/team <task>`, with no live team | **Assemble** a team for the task, then **dispatch** the task to it. One gate covers both. |
 | `/team go [edits]` | Approve the open gate, applying any edits, and carry on (a plain "go" works too). |
 | `/team assemble <goal or area>` | **Assemble** a standing team. Nothing runs yet. |
+| `--advisor` on assemble or `<task>` | Turn on opus advisor calls for the lead (see Models). Saved in `roster.md` as `advisor: on`, so later sessions keep it. |
 | `--worktree` on assemble or `<task>` | Code seats work in standing worktrees instead of your checkout (see the playbooks index, Where seats work). |
 | `/team ask <question>`, or "ask the team …" | **Ask**: route the question to the seats, relay their answers. |
 | `/team do <task>`, or any task while a team is live | **Dispatch** the task to the live team. |
@@ -107,7 +108,7 @@ Send the user one message:
   | `security` | security → `team-reader` | sonnet | xhigh | read-only (your checkout) | reviews token handling | up from deep: auth code has no tests |
 
 - **Cost**: the seat count, how many run at once, and the models (for example "2 sonnet seats and 1 haiku scout, 2 at once").
-- **Advisor**: "on (opus)" when you have the advisor tool. Otherwise say it is off and that `/advisor opus` turns it on for you and every seat.
+- **Advisor**: "off" by default, with "`--advisor` turns it on for the lead". "on (lead only)" when the roster says `advisor: on`.
 - **Workspace**: "in place" (code seats work in your checkout, on the task's branch, one writer at a time; the checkout must be clean and left alone while a task runs) or "worktrees" with the reason (`--worktree`, or a playbook with parallel writers).
 - **Questions**: open questions from A1, numbered, each with your recommended answer, so the user can reply "yes to all".
 - Close with "Create this team and go?", or "Create this team?" for `/team assemble`.
@@ -149,7 +150,7 @@ For a code task, create a fresh feature branch for it per proactive's commit and
 
 ### D3. Run
 
-Send each seat the **task message** from `protocol.md`. Resume a seat with `SendMessage` to its agent id. If it has no id, or the id is dead, spawn it from its seat spec with the task message appended, passing the roster's `model` and `effort`, and record the new id in `roster.md`. Run every seat the gate showed; if you drop one, say why in the report. In the same command as each spawn or `SendMessage`, append the seat's `start` line to `log.md`; append `done`, `question` or `blocked` when its report arrives. `/team status` sees only these lines. Run seats in parallel when the playbook allows; in place, a writer never runs beside another writer. Log each send and each report in `log.md` (protocol.md, Log).
+Send each seat the **task message** from `protocol.md`. Resume a seat with `SendMessage` to its agent id. If it has no id, or the id is dead, spawn it from its seat spec with the task message appended, passing the roster's `model` and `effort`, and write the new id into the seat's `roster.md` row in the same command as its `start` log line. Run every seat the gate showed; if you drop one, say why in the report. In the same command as each spawn or `SendMessage`, append the seat's `start` line to `log.md`; append `done`, `question` or `blocked` when its report arrives. `/team status` sees only these lines. Run seats in parallel when the playbook allows; in place, a writer never runs beside another writer. Log each send and each report in `log.md` (protocol.md, Log).
 
 Work the **inbox** with the answer ladder in `protocol.md`. Log every answer that changes scope or a contract under Decisions, and tell every seat a contract change affects. Escalate to the user only on a proactive stop, batched into one message, with unblocked seats still working.
 
@@ -163,15 +164,15 @@ For tasks whose deliverable is a written finding, skip to D5 and report the synt
 2. Run lint, typecheck, build and tests, and fix what integration broke.
 3. Run the playbook's review gates. Send each finding to the seat that owns the file, or fix it yourself when the fix is small.
 
-4. Call the advisor once validation is green, before you ship.
+4. With `advisor: on`, call the advisor before you ship a size L or risky task (see Models).
 
-Done when validation is green, every finding is fixed or rejected with a reason, and the advisor has seen the result.
+Done when validation is green and every finding is fixed or rejected with a reason.
 
 ### D5. Ship and report
 
 Commit, push and open the task's one PR, holding the brief, the playbook and seats, the decisions, the validation evidence and the follow-ups. Never merge.
 
-Report in the shape of proactive's final report (Done, Verified, Decisions, Found work), plus **Team**: one line per seat used, and **Questions answered for you**: the count, plus the ones worth knowing. Increment each seat's jobs done in `roster.md`. In place, switch your checkout back to the branch the user started on. End with proactive's single closing question. The team stays live.
+Report in the shape of proactive's final report (Done, Verified, Decisions, Found work), plus **Team**: one line per seat used, and **Questions answered for you**: the count, plus the ones worth knowing. In one command, increment jobs done in each used seat's `roster.md` row and check every spawned seat's agent id is there; this is how the next session resumes the team. In place, switch your checkout back to the branch the user started on. End with proactive's single closing question. The team stays live.
 
 ## Ask (a question)
 
