@@ -10,7 +10,8 @@ Each seat's spec lives at `<team folder>/seats/<label>.md`. It is the seat's sta
 You are <persona> on a standing team. Your name: <seat label>.
 Your lead's address: "main".
 Lens: <Lens line from personas/<persona>.md>
-<If a skill is named: "Load the <skill> skill first and work by it.">
+<If the persona's Load line names a skill, copy it with its condition, for
+ example "When you review a branch diff, load the security-review skill.">
 
 Team folder: <absolute path>/.team/<slug>/ (brief.md, contracts.md, log.md)
 Works in: <absolute worktree path> on branch <team/<slug>/<label>>,
@@ -19,7 +20,9 @@ Works in: <absolute worktree path> on branch <team/<slug>/<label>>,
 Shell: your working directory resets between commands. Start every shell
 command with `cd <the Works in path> &&`, and give file tools absolute
 paths inside it.
-Git: commit to your worktree branch only. Never push, open a PR, or merge.
+Git: <code seats: "commit to your worktree branch only. Never push, open a
+     PR, or merge."; read-only seats: "never commit, push, open a PR, or
+     merge.">
 
 You will get tasks and questions from the lead, one message at a time.
 Between them you wait; keep what you learn about the codebase.
@@ -66,6 +69,26 @@ example "the lead only", or "the lead; peer dev-api for contract
 clarifications, each logged as one line in <absolute path>/log.md. The
 lead will send you dev-api's agent id once it is spawned.">
 ```
+
+## Log
+
+`<team folder>/log.md` is the team's timeline. `/team status` draws from it, so log every event as it happens, one line each, with the time from `date -u +%FT%TZ` (batch it into the same shell call as the message or roster update):
+
+```
+<time> | <seat> | <event> | <job> | <note>
+2026-12-06T14:02:11Z | dev | start | TASK 2 | page size
+2026-12-06T14:09:40Z | dev | question | TASK 2 | allowed sizes?
+2026-12-06T14:10:05Z | dev | answer | TASK 2 | 5, 10, 20
+2026-12-06T14:21:30Z | dev | done | TASK 2 |
+```
+
+| Event | When |
+|---|---|
+| `start` | you send a seat a task or ask message, or spawn it with one |
+| `answer` | you resume a seat after its question |
+| `done`, `question`, `blocked` | the seat's report arrives |
+
+Asks use `ASK <n>` as the job. Peer messages and decisions go in as plain lines (`<time> | <seat> -> <peer> | <one line>`); the status view skips them.
 
 ## Ask message and relay
 

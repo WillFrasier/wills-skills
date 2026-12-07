@@ -39,7 +39,7 @@ Gates come on top of proactive's stops:
 | `/team ask <question>`, or "ask the team …" | **Ask**: route the question to the seats, relay their answers. |
 | `/team do <task>`, or any task while a team is live | **Dispatch** the task to the live team. |
 | `/team add …`, `/team drop …`, `/team swap …` | **Reshape** the roster. |
-| `/team status` | Show the roster table and each seat's last job. |
+| `/team status` | Run `python3 <this skill's dir>/scripts/status.py .team/<slug>` and show its output verbatim in a code block: one row per seat with its last job and a timeline of working, waiting-on-lead and idle time, from `log.md`. |
 | `/team disband` | **Disband**: clean up everything. |
 
 **A team is live** when `.team/<slug>/roster.md` exists in this repo with `status: live`. Agent ids recorded in an earlier session are dead: respawn each seat from its spec file on its next dispatch. When more than one team is live, ask which one, recommending the newest.
@@ -106,6 +106,7 @@ Done when the user has approved.
    - `brief.md`: the approved brief plus a **Decisions** log. Only you edit it.
    - `contracts.md` (M and L): every interface that crosses a seat boundary, and file ownership. Only you edit it.
    - `seats/<label>.md`: each seat's **seat spec** (template in [`references/protocol.md`](references/protocol.md)). You spawn the seat from it, in this session or a later one.
+   - `log.md`: the team's timeline, one timed line per event (format in `protocol.md`, Log). Only you write events; peers append their message lines.
    - `roster.md`: `status: live`, then one row per seat with label, persona, agent type, model, effort, spec path, agent id (empty until spawned), worktree path and branch, status, and jobs done.
 2. For each seat that writes code, create its **standing worktree** as the index defines it, and record the path and branch in `roster.md`.
 
@@ -129,7 +130,7 @@ For a code task, create a fresh feature branch for it per proactive's commit and
 
 ### D3. Run
 
-Send each seat the **task message** from `protocol.md`. Resume a seat with `SendMessage` to its agent id. If it has no id, or the id is dead, spawn it from its seat spec with the task message appended, passing the roster's `model` and `effort`, and record the new id in `roster.md`. Run seats in parallel when the playbook allows.
+Send each seat the **task message** from `protocol.md`. Resume a seat with `SendMessage` to its agent id. If it has no id, or the id is dead, spawn it from its seat spec with the task message appended, passing the roster's `model` and `effort`, and record the new id in `roster.md`. Run seats in parallel when the playbook allows. Log each send and each report in `log.md` (protocol.md, Log).
 
 Work the **inbox** with the answer ladder in `protocol.md`. Log every answer that changes scope or a contract under Decisions, and tell every seat a contract change affects. Escalate to the user only on a proactive stop, batched into one message, with unblocked seats still working.
 
@@ -154,7 +155,7 @@ Report in the shape of proactive's final report (Done, Verified, Decisions, Foun
 ## Ask (a question)
 
 1. Pick the seats whose lens bears on the question, or every seat when the user says "ask the team". Route it even when you could answer it yourself: the user asked for the team's view.
-2. Send each seat the **ask message** from `protocol.md`, in parallel and independent: no seat sees another's answer. Spawn any seat without a live agent id from its spec.
+2. Send each seat the **ask message** from `protocol.md`, in parallel and independent: no seat sees another's answer. Spawn any seat without a live agent id from its spec. Log a `start` per seat, then each report as it arrives (job `ASK <n>`).
 3. Relay in the format in `protocol.md`: each seat's answer, attributed, then your synthesis, then any disagreement and your call on it.
 
 Done when the user has one answer that carries every consulted seat's view.
