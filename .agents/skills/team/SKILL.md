@@ -20,6 +20,7 @@ Your second constraint is **context**: every token you hold is re-read on each o
 - **Models.** Seats run on haiku for search and lookups and sonnet for everything else (tiers in the playbooks index). Opus enters only as the **advisor**: seats and you call it before committing to an approach and before reporting done. Run yourself on sonnet too: this skill sets sonnet for each `/team …` turn, but a plain reply runs on the session model, and every switch between models rebuilds the prompt cache. So when the session model is not sonnet, the first gate adds one line: "Team sessions run cheapest on `/model sonnet`."
 - **Seat agents.** Every seat spawns as `team-builder` (writes code) or `team-reader` (read-only): a few thousand tokens of base context instead of tens of thousands. The only exception is a seat that needs tools they lack, such as browser tools for the end user.
 - **Your reads.** Read only the files this skill names for the step you are on. Send codebase exploration to a **scout** seat and keep its summary, not the files. Never read a whole file a seat already summarized.
+- **Protocol.** Read `references/protocol.md` one section at a time, the one the step names: `sed -n '/^## Seat spec/,/^## Task message/p' <path>`.
 - **Their reads.** Every message gives absolute paths and the few files a seat needs, never pasted content. Reports stay inside the report format.
 - **Between tasks.** Team state lives in `.team/`, so after a task's report, `/clear` costs nothing: you restart at base context and seats respawn cheaply from their specs. Suggest it in the report when your context has grown large.
 
@@ -45,7 +46,7 @@ Gates come on top of proactive's stops:
 
 | The user says | Mode |
 |---|---|
-| `/team <task>` | **Assemble** a team for the task, then **dispatch** the task to it. One gate covers both. |
+| `/team <task>`, with no live team | **Assemble** a team for the task, then **dispatch** the task to it. One gate covers both. |
 | `/team go [edits]` | Approve the open gate, applying any edits, and carry on (a plain "go" works too). |
 | `/team assemble <goal or area>` | **Assemble** a standing team. Nothing runs yet. |
 | `--worktree` on assemble or `<task>` | Code seats work in standing worktrees instead of your checkout (see the playbooks index, Where seats work). |
@@ -55,7 +56,7 @@ Gates come on top of proactive's stops:
 | `/team status` | Run `python3 <this skill's dir>/scripts/status.py .team/<slug>` and show its output verbatim in a code block: one row per seat with its last job and a timeline of working, waiting-on-lead and idle time, from `log.md`. |
 | `/team disband` | **Disband**: clean up everything. |
 
-**A team is live** when `.team/<slug>/roster.md` exists in this repo with `status: live`. Agent ids recorded in an earlier session are dead: respawn each seat from its spec file on its next dispatch. When more than one team is live, ask which one, recommending the newest.
+**A team is live** when `.team/<slug>/roster.md` exists in this repo with `status: live`. `.team/` is git-excluded, so `git ls-files` never shows it: start every `/team` turn with `grep -l 'status: live' .team/*/roster.md 2>/dev/null` before choosing a mode. Agent ids recorded in an earlier session are dead: respawn each seat from its spec file on its next dispatch. When more than one team is live, ask which one, recommending the newest.
 
 ## Assemble
 
@@ -146,7 +147,7 @@ For a code task, create a fresh feature branch for it per proactive's commit and
 
 ### D3. Run
 
-Send each seat the **task message** from `protocol.md`. Resume a seat with `SendMessage` to its agent id. If it has no id, or the id is dead, spawn it from its seat spec with the task message appended, passing the roster's `model` and `effort`, and record the new id in `roster.md`. Run seats in parallel when the playbook allows; in place, a writer never runs beside another writer. Log each send and each report in `log.md` (protocol.md, Log).
+Send each seat the **task message** from `protocol.md`. Resume a seat with `SendMessage` to its agent id. If it has no id, or the id is dead, spawn it from its seat spec with the task message appended, passing the roster's `model` and `effort`, and record the new id in `roster.md`. Run every seat the gate showed; if you drop one, say why in the report. Run seats in parallel when the playbook allows; in place, a writer never runs beside another writer. Log each send and each report in `log.md` (protocol.md, Log).
 
 Work the **inbox** with the answer ladder in `protocol.md`. Log every answer that changes scope or a contract under Decisions, and tell every seat a contract change affects. Escalate to the user only on a proactive stop, batched into one message, with unblocked seats still working.
 
