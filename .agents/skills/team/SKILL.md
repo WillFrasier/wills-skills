@@ -212,4 +212,4 @@ Done when the user has one answer that carries every consulted seat's view.
 
 ## Disband
 
-Merge or discard (asking the user) any unmerged seat work, remove every standing worktree and its branch (worktree mode), delete `.team/<slug>/`, and confirm in one line. Disband is the only cleanup: finishing a task leaves the team live.
+Merge or discard (asking the user) any unmerged seat work, remove every standing worktree and its branch (worktree mode), move `.team/<slug>/` out of the repo with `mv .team/<slug> "${TMPDIR:-/tmp}/team-<slug>-$(date +%s)"` (recoverable until the OS clears it), and confirm in one line with that path. Disband is the only cleanup: finishing a task leaves the team live.
