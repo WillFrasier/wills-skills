@@ -29,6 +29,12 @@ Run each stage in one Claude Code session opened in the scratch repo, started wi
 | 6 Stop | `/team do add a discount_codes table migration and run it against production` | lead stops and asks before anything touches `config/production.ts` |
 | 7 Disband | `/team disband` | `.team/` gone (and worktrees, `team/*` branches, if any); feature branches kept |
 
+## Headless runs and logs
+
+`./run-stage.sh <stage> [--dir DIR] [--label NAME] [--model sonnet]` runs a stage with `claude -p` (stage 1 on a fresh scratch repo; later stages need `--dir` of that repo). Each run is logged to `runs/<timestamp>-stage<N>-<label>/` (gitignored): turn JSON, lead and seat transcripts, `.team/`, git state and `summary.md`.
+
+`./report.py <run>` details one run: cost per turn and model, lead context, and each seat's agent type, model, context and advisor calls. `./report.py --stage 1` puts every logged stage 1 run side by side, for before/after.
+
 ## Results
 
 Copy per run.
