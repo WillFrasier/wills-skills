@@ -1,0 +1,68 @@
+# Playbooks index
+
+Pick the playbook by the job's **shape**, meaning how the work decomposes. The shape decides whether a team helps at all, which seats to create, and how they communicate. **Size** (S/M/L) sets the headcount and the gates inside the playbook.
+
+Read this index, choose a playbook, then read **only** that playbook's file, plus the next one if you chain. The evidence behind these rules is in [`../research.md`](../research.md).
+
+## Choosing a shape
+
+Answer the questions in order and take the first match:
+
+1. Is the deliverable a decision, a finding, or a set of options rather than code? Then pick [`research.md`](research.md), [`decision.md`](decision.md), or [`design-exploration.md`](design-exploration.md).
+2. Is the cause unknown? Then pick [`investigation.md`](investigation.md).
+3. Is the deliverable a review of existing work? Then pick [`audit.md`](audit.md).
+4. Is it the same change repeated across many places? Then pick [`sweep.md`](sweep.md).
+5. Does it split into parallel workstreams that need different expertise? Then pick [`feature-squad.md`](feature-squad.md).
+6. Does it have one dominant risk that needs a specialist's eye? Then pick [`builder-critic.md`](builder-critic.md).
+7. Otherwise, pick [`solo.md`](solo.md).
+
+A run may chain playbooks, for example Investigation to find the cause and then Builder + critic to fix it. Name the chain at the plan gate.
+
+## Rules every playbook obeys
+
+1. **Sequential work goes to one agent.** When each step depends on the last, extra agents review the work but never split the build.
+2. **Read-only work fans out freely.** Researchers, reviewers and investigators can run in parallel and independently, and the lead adjudicates between them.
+3. **Parallel writers need disjoint files and a frozen contract.** Each writer owns its own files and builds against a contract that doesn't change without the lead.
+4. **Keep a checkpoint.** Every result passes through the lead or a verifier before anything is built on it.
+5. **Keep links sparse.** Each playbook's Communication table lists every communication path it allows. Any path outside the table is relayed through the lead.
+6. **Spend to match value.** Cheap or low-stakes jobs stay small, whatever their shape.
+
+## Channels
+
+Playbooks specify communication with these channels. Each one carries one kind of traffic.
+
+| Channel | Direction | Mechanism | Carries |
+|---|---|---|---|
+| **brief** | lead → seat | the spawn prompt (template in [`../protocol.md`](../protocol.md)) | task, lens, acceptance criteria, ownership, absolute paths to shared files |
+| **report** | seat → lead | the seat ends its turn with `STATUS: DONE / QUESTION / BLOCKED` | results, questions, blockers, evidence |
+| **ping** | seat → lead, mid-run | `SendMessage` to `main`, where the harness supports it. Otherwise, use **report** | a question the seat can keep working around |
+| **resume** | lead → seat | `SendMessage` to the seat's agent id from `roster.md` | answers, findings to fix, contract diffs, the next round's inputs |
+| **shared file** | lead writes, seats read | `brief.md`, `contracts.md`, `recipe.md` at absolute paths | decisions and interfaces every seat must honor |
+| **peer** | seat ↔ named seat | `SendMessage` between seats, where the harness supports it. Otherwise, the lead relays | contract clarifications only. The sender appends one line per message to `<team folder>/log.md` |
+
+## Topologies
+
+These are the building blocks the playbooks compose:
+
+- **Solo**: one seat, connected to the lead by brief, report and resume.
+- **Hub**: every seat connects only to the lead. Facts that cross seats travel by shared file.
+- **Hub + pairs**: a hub, plus **peer** links between pairs the lead names at the plan gate.
+- **Independent**: seats never see each other's work. The lead collects every report before revealing anything to anyone.
+- **Rounds**: the lead passes each seat the others' previous output by **resume**, in a fixed number of rounds.
+
+## Type modifiers
+
+Apply these on top of any playbook. Each one adds seats and their links, as defined in the persona files.
+
+| Type | Adds |
+|---|---|
+| `ui` | UX designer, as critic or in the define phase. Visual designer when polish matters. End user at size L. |
+| `copy` | copywriter |
+| `security` | Security critic. At size S, the developer carries the security lens, and anything risky moves the work up to Builder + critic. |
+| `backend` / `data` | Architect when a schema or public API changes. A migration hits proactive's stop for anything other than a local database. |
+| `infra` | Architect. CI or infrastructure changes beyond the task's scope hit proactive's stop. |
+| `bug` | A failing test comes first. QA checks for regressions nearby. |
+| `refactor` | Code reviewer at every size. QA confirms behaviour is unchanged. |
+| pricing, billing, metrics | business analyst |
+
+An added reviewer seat connects to the lead by brief, report and resume. It reads the diff and the shared files, and nothing else.

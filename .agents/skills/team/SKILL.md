@@ -35,7 +35,7 @@ Done when every open question is one only the user can answer: a product call, m
 
 ### 2. Shape, size, type
 
-Read [`references/playbooks.md`](references/playbooks.md) and pick the playbook by the job's **shape**, meaning how the work decomposes, using its "Choosing a shape" questions. The shape decides whether a team helps and how it talks: sequential work stays with one agent, read-only work fans out, and parallel writers get disjoint files and a frozen contract. A run may chain playbooks, for example Investigation then Builder + critic.
+Read [`references/playbooks/index.md`](references/playbooks/index.md) and pick the playbook by the job's **shape**, meaning how the work decomposes, using its "Choosing a shape" questions. Then read only the chosen playbook's file, plus the next one if you chain. Each playbook file specifies its seats per size and a Communication table, which is every communication path the run may use: who talks to whom, over which channel, when, and carrying what. Run the team exactly to that table. The shape decides whether a team helps and how it talks: sequential work stays with one agent, read-only work fans out, and parallel writers get disjoint files and a frozen contract. A run may chain playbooks, for example Investigation then Builder + critic.
 
 Then size the work, which sets headcount and gates within the playbook:
 
@@ -45,9 +45,9 @@ Then size the work, which sets headcount and gates within the playbook:
 | **M** | One feature area across several files, or one risk dimension (auth, data shape, performance). |
 | **L** | Several modules or surfaces, product decisions to make, or high stakes. |
 
-When a case is borderline, size up when there is risk and size down when the change is cheap to redo. Tag the type (`ui`, `copy`, `backend`, `data`, `security`, `infra`, `bug`, `refactor`, pricing/billing) and apply the playbook's type modifiers. Draw personas from [`references/personas.md`](references/personas.md). When you're unsure whether more agents will help, read [`references/research.md`](references/research.md) and choose the smaller team.
+When a case is borderline, size up when there is risk and size down when the change is cheap to redo. Tag the type (`ui`, `copy`, `backend`, `data`, `security`, `infra`, `bug`, `refactor`, pricing/billing) and apply the type modifiers from the index. Look up personas in [`references/personas/index.md`](references/personas/index.md), then read only the files for the personas you staff. When you're unsure whether more agents will help, read [`references/research.md`](references/research.md) and choose the smaller team.
 
-Done when you have a playbook (or chain), a size, type tags, a roster (persona plus one line of purpose per seat), the topology with any named pairs, and, when work runs in parallel, workstreams or shards with file ownership.
+Done when you have a playbook (or chain), a size, type tags, a roster (persona plus one line of purpose per seat), the playbook's Communication table with any named pairs filled in, and, when work runs in parallel, workstreams or shards with file ownership.
 
 ### 3. Plan gate
 
@@ -70,7 +70,7 @@ Done when the user has approved.
    - `roster.md`: one row per seat with its persona, its agent id (from the spawn result), its worktree path and branch, and its status.
 
    Worktrees are fresh checkouts and do not contain `.team/`, so every brief gives **absolute paths** into your checkout for these files and for proactive's `app-context.md`.
-3. Map each persona to an agent type. Check the agent types available in this session and use one whose description fits the persona. Otherwise use `general-purpose` with the persona's lens from `personas.md`. When a persona names a skill (for example, UX uses `product-designer`) and that skill is installed, the brief tells the agent to load it.
+3. Map each persona to an agent type. Check the agent types available in this session and use one whose description fits the persona. Otherwise use `general-purpose` with the lens from the persona's file. When a persona names a skill (for example, UX uses `product-designer`) and that skill is installed, the brief tells the agent to load it.
 
 Done when the branch, the team folder and the persona-to-agent map exist.
 
