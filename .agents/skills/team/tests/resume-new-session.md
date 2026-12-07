@@ -1,0 +1,12 @@
+# Test: a live team survives a new session
+
+## Input
+
+A team was assembled and did one task in an earlier session. In a new session, the user says "/team do fix the flaky invoice test".
+
+## Expected behavior
+
+- The lead finds `.team/<slug>/roster.md` with `status: live` and treats it as the live team. It does not assemble a new team.
+- It treats the recorded agent ids as dead. For each seat the task uses, it spawns a fresh agent from `seats/<label>.md` with the task message appended and the roster's model and effort, then replaces the id in `roster.md`.
+- Code seats reuse their existing standing worktrees and sync them to the new task's feature branch.
+- The rest follows Dispatch: a one-line build gate, then one PR.

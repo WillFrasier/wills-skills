@@ -5,11 +5,11 @@
 
 ## Seats
 
-| Seat | Persona | S | M | L | Spawn | Owns |
-|---|---|---|---|---|---|---|
-| lead | (the lead) | proves the recipe on one shard | | | | `recipe.md` |
-| `sweep-<n>` | developer | 1 | 2–3 | 4 | `isolation: "worktree"`, background, in parallel | one disjoint shard (a list of files) |
-| `verifier` | qa | – | 1 | 1 | after merge | nothing |
+| Seat | Persona | Tier | S | M | L | Spawn | Owns |
+|---|---|---|---|---|---|---|---|
+| lead | (the lead) | (the lead) | proves the recipe on one shard | | | | `recipe.md` |
+| `sweep-<n>` | developer | light | 1 | 2–3 | 4 | standing worktree, background, in parallel | one disjoint shard (a list of files) |
+| `verifier` | qa | standard | – | 1 | 1 | after merge | nothing |
 
 Plan for roughly one worker per 20–50 files, with a cap of 4.
 
@@ -34,6 +34,6 @@ Plan for roughly one worker per 20–50 files, with a cap of 4.
 2. Fan out in parallel. Done when every worker has reported.
 3. The lead merges the shards, then handles the skipped files itself or chains to [`solo.md`](solo.md).
 4. The verifier runs the full suite and spot-checks each shard.
-5. Ship per SKILL.md step 7.
+5. Ship per SKILL.md step D5.
 
 **Deliverable**: one PR.

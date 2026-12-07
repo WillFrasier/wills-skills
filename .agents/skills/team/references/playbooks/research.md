@@ -5,9 +5,9 @@
 
 ## Seats
 
-| Seat | Persona | S | M | L | Spawn | Owns |
-|---|---|---|---|---|---|---|
-| `res-<subq>` | the lens that fits each sub-question (architect, business analyst, PM, developer) | 0 (the lead researches) | 3 | 5 | background, in parallel, read-only | nothing |
+| Seat | Persona | Tier | S | M | L | Spawn | Owns |
+|---|---|---|---|---|---|---|---|
+| `res-<subq>` | the lens that fits each sub-question (architect, business analyst, PM, developer) | standard | 0 (the lead researches) | 3 | 5 | background, in parallel, read-only | nothing |
 
 ## Communication
 

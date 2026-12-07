@@ -5,13 +5,13 @@
 
 ## Seats
 
-| Seat | Persona | S | M | L | Spawn | Owns |
-|---|---|---|---|---|---|---|
-| `dev` | developer | 1 | 1 | 1 | feature branch (no worktree) | the task's files |
-| `critic` | the persona that matches the risk (security, ux-designer, architect for performance or data) | 1 | 1 | 1 | read-only | nothing |
-| `critic-2` | the persona for a second risk dimension | – | – | 0–1 | read-only | nothing |
-| `reviewer` | code-reviewer | – | 1 | 1 | after the critic passes the work | nothing |
-| `qa` | qa | – | if behaviour changes | 1 | after integration | test files, if assigned |
+| Seat | Persona | Tier | S | M | L | Spawn | Owns |
+|---|---|---|---|---|---|---|---|
+| `dev` | developer | standard | 1 | 1 | 1 | standing worktree | the task's files |
+| `critic` | the persona that matches the risk (security, ux-designer, architect for performance or data) | deep | 1 | 1 | 1 | read-only | nothing |
+| `critic-2` | the persona for a second risk dimension | deep | – | – | 0–1 | read-only | nothing |
+| `reviewer` | code-reviewer | deep | – | 1 | 1 | after the critic passes the work | nothing |
+| `qa` | qa | standard | – | if behaviour changes | 1 | after integration | test files, if assigned |
 
 ## Communication
 
@@ -39,6 +39,6 @@
 2. Build: `dev` builds and self-validates.
 3. Critique loop: the critic reviews and `dev` fixes, until the critic passes it or the round limit is hit.
 4. Verify: `reviewer` and `qa` run in parallel. Their findings go to `dev` by resume.
-5. Ship per SKILL.md step 7.
+5. Ship per SKILL.md step D5.
 
 **Deliverable**: one PR. The description includes the critic's verdict.

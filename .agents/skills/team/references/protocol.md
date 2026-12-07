@@ -1,25 +1,27 @@
 # Lead protocol
 
-This file covers how the lead briefs agents, how agents report, and how the lead answers them without involving the user.
+This file covers how the lead briefs seats, sends them work, how agents report, and how the lead answers them without involving the user.
 
-## Agent brief
+## Seat spec
 
-Every spawn prompt follows this template. The agent knows only what the brief tells it.
+Each seat's spec lives at `<team folder>/seats/<label>.md`. It is the seat's standing identity, so you can spawn the seat from it in any session. Spawn = the spec, then the first task or ask message, with the roster's `model` and `effort` passed to the Agent tool.
 
 ```
-You are <persona> on a team. Your name: <seat label>. Your lead's address: "main".
+You are <persona> on a standing team. Your name: <seat label>.
+Your lead's address: "main".
 Lens: <Lens line from personas/<persona>.md>
 <If a skill is named: "Load the <skill> skill first and work by it.">
 
-Task: <this seat's slice, one paragraph>
-Acceptance: <the criteria this seat must meet>
-Read first: <absolute path>/brief.md, <absolute path>/contracts.md, <key files>
-You own: <files or paths>. Everything else is read-only for you.
+Team folder: <absolute path>/.team/<slug>/ (brief.md, contracts.md, log.md)
+Works in: <absolute worktree path> on branch <team/<slug>/<label>>,
+          or "read-only: never edit files".
+Shell: your working directory resets between commands. Start every shell
+command with `cd <absolute worktree path> &&`, and give file tools
+absolute paths inside that worktree.
 Git: commit to your worktree branch only. Never push, open a PR, or merge.
-Talk to: <this seat's rows from the playbook's Communication table, for
-example "the lead only", or "the lead; peer dev-api for contract
-clarifications, each logged as one line in <absolute path>/log.md. The
-lead will send you dev-api's agent id once it is spawned.">
+
+You will get tasks and questions from the lead, one message at a time.
+Between them you wait; keep what you learn about the codebase.
 
 Decide small things yourself: naming, file placement, which of two
 equivalent approaches, test structure. Follow the repo's conventions and
@@ -42,6 +44,43 @@ Decisions: <calls you made>
 Question / Blocker: <one specific question, the options, your recommended answer>
 Evidence: <commands run and their actual results, files changed;
           for code seats: worktree path, branch, last commit SHA>
+```
+
+## Task message
+
+Sent at dispatch, by `SendMessage` to a live seat or appended to the spec when spawning.
+
+```
+TASK <n>: <title>
+Sync first (code seats): cd <worktree> && git merge --ff-only <task feature
+branch>, or rebase onto it if your branch has unmerged work the lead kept.
+Task: <this seat's slice, one paragraph>
+Acceptance: <the criteria this seat must meet>
+Read first: <absolute path>/brief.md (section "Task <n>"), contracts.md, <key files>
+You own: <files or paths>. Everything else is read-only for you.
+Talk to: <this seat's rows from the playbook's Communication table, for
+example "the lead only", or "the lead; peer dev-api for contract
+clarifications, each logged as one line in <absolute path>/log.md. The
+lead will send you dev-api's agent id once it is spawned.">
+```
+
+## Ask message and relay
+
+```
+QUESTION from the user: <verbatim>
+Context: <one or two lines the seat needs; paths to read if any>
+Answer from your lens only, in at most 5 lines, with evidence (file:line,
+a command's output, or a source). Say "outside my lens" if it is. Change
+no files. End with STATUS: DONE.
+```
+
+Relay to the user:
+
+```
+<seat> (<persona>): <answer in one or two lines>
+<seat> (<persona>): ...
+Lead: <your synthesis and recommendation>
+Disagreement: <who differs, on what, and your call>   (omit if none)
 ```
 
 ## The inbox
@@ -85,4 +124,5 @@ A request to change `contracts.md` is a `QUESTION`. When you approve one:
 
 - **Stalled seat.** If an agent returns twice without progress, re-brief it with sharper acceptance criteria, or take the slice back and re-staff it.
 - **Size drift.** If the work turns out to be a different size or shape than planned (S becoming M, or Solo turning into an Investigation), send the user a one-line re-confirm with the new roster and your recommendation. Keep the seats that aren't affected working while you wait.
+- **Long-lived seats.** After about 5 jobs, or when a seat starts forgetting its spec or mixing up tasks, restart it: spawn a fresh agent from its spec, give it a 3-line summary of what it built, and replace its agent id in `roster.md`.
 - **Agent count.** Keep the agent count to what the plan approved. Short-lived lookups (rung 4 and rung 5) don't count against it. Adding any other seat within the same size gets logged under Decisions and mentioned in the report.

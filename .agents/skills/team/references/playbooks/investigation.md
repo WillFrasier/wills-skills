@@ -5,10 +5,10 @@
 
 ## Seats
 
-| Seat | Persona | S | M | L | Spawn | Owns |
-|---|---|---|---|---|---|---|
-| `inv-<hypothesis>` | developer, read-only, with the lens of the area it investigates (architect for data or performance, security for an incident) | 0 (the lead investigates) | 2 | 3–4 | background, in parallel, no writes | nothing (scratch reproductions only, in its own worktree if needed) |
-| fixer | chain to [`solo.md`](solo.md) or [`builder-critic.md`](builder-critic.md) | | | | | |
+| Seat | Persona | Tier | S | M | L | Spawn | Owns |
+|---|---|---|---|---|---|---|---|
+| `inv-<hypothesis>` | developer, read-only, with the lens of the area it investigates (architect for data or performance, security for an incident) | deep | 0 (the lead investigates) | 2 | 3–4 | background, in parallel, no writes | nothing (scratch reproductions only, outside the repo) |
+| fixer | chain to [`solo.md`](solo.md) or [`builder-critic.md`](builder-critic.md) | (per chained playbook) | | | | | |
 
 ## Communication
 

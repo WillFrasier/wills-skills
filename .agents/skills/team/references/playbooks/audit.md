@@ -5,9 +5,9 @@
 
 ## Seats
 
-| Seat | Persona | S | M | L | Spawn | Owns |
-|---|---|---|---|---|---|---|
-| `audit-<lens>` | one per lens: security, code-reviewer, qa (test gaps), ux-designer, architect (performance or structure) | 2 | 3 | 4–5 | background, in parallel, read-only | nothing |
+| Seat | Persona | Tier | S | M | L | Spawn | Owns |
+|---|---|---|---|---|---|---|---|
+| `audit-<lens>` | one per lens: security, code-reviewer, qa (test gaps), ux-designer, architect (performance or structure) | deep | 2 | 3 | 4–5 | background, in parallel, read-only | nothing |
 
 Choose lenses by the risk the code carries, not by habit.
 

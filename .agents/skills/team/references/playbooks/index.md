@@ -16,7 +16,7 @@ Answer the questions in order and take the first match:
 6. Does it have one dominant risk that needs a specialist's eye? Then pick [`builder-critic.md`](builder-critic.md).
 7. Otherwise, pick [`solo.md`](solo.md).
 
-A run may chain playbooks, for example Investigation to find the cause and then Builder + critic to fix it. Name the chain at the plan gate.
+A run may chain playbooks, for example Investigation to find the cause and then Builder + critic to fix it. Name the chain at the team gate.
 
 ## Rules every playbook obeys
 
@@ -46,7 +46,7 @@ These are the building blocks the playbooks compose:
 
 - **Solo**: one seat, connected to the lead by brief, report and resume.
 - **Hub**: every seat connects only to the lead. Facts that cross seats travel by shared file.
-- **Hub + pairs**: a hub, plus **peer** links between pairs the lead names at the plan gate.
+- **Hub + pairs**: a hub, plus **peer** links between pairs the lead names at the team gate.
 - **Independent**: seats never see each other's work. The lead collects every report before revealing anything to anyone.
 - **Rounds**: the lead passes each seat the others' previous output by **resume**, in a fixed number of rounds.
 
@@ -66,3 +66,40 @@ Apply these on top of any playbook. Each one adds seats and their links, as defi
 | pricing, billing, metrics | business analyst |
 
 An added reviewer seat connects to the lead by brief, report and resume. It reads the diff and the shared files, and nothing else.
+
+## Model and effort
+
+Each seat in a playbook's Seats table has a default **tier**. The tier maps to the `model` and `effort` the lead passes to the Agent tool. This table is the only place the mapping lives; edit it to retune every playbook at once.
+
+| Tier | Model | Effort | Default for |
+|---|---|---|---|
+| **deep** | `opus` | `high` | judgment seats whose mistakes are costly or invisible: critics, security, architect, code reviewer, investigators, judges, advocates |
+| **standard** | `sonnet` | `medium` | builders and most specialists: developers, QA, UX, PM, researchers, designers |
+| **light** | `haiku` | `low` | mechanical work against a proven recipe: sweep workers, short lookups |
+
+The Agent tool also offers `fable` as a model, and `xhigh` and `max` as efforts. Use them only when the user asks for them or edits this table.
+
+**Override signals.** Start from the default. Move a seat **up** one tier, or raise only its effort one step, for each signal that applies to its slice:
+
+- The codebase is large or unfamiliar: no AGENTS.md or CLAUDE.md, inconsistent patterns, or the seat must read across many modules.
+- Tests are weak or absent where the seat works, so it can't verify its own output.
+- Auth, money, migrations, PII or a public API are in the seat's scope.
+- The design is novel: no existing pattern in the repo to copy.
+
+Move a seat **down** one tier, or lower only its effort, when:
+
+- The recipe is proven on a shard, or the change copies an existing pattern exactly.
+- Strong tests cover the seat's files, so mistakes are caught cheaply.
+- The edits are mechanical (renames, copy, config values).
+
+Never move a deep critic or the code reviewer below standard. Every override shows its signal in the gate's "Why this tier" column.
+
+## Worktrees
+
+A seat whose Spawn column says **worktree** works in a **standing worktree** that the lead creates at assemble, not in the Agent tool's built-in isolation (which removes an unchanged worktree, so it can vanish between tasks):
+
+```
+git worktree add <repo parent>/<repo>-team-<slug>-<label> -b team/<slug>/<label>
+```
+
+The worktree lives until the seat is dropped or the team disbands. At each dispatch the seat syncs it to the task's feature branch. A seat that writes code alone (Solo, Builder + critic) may work in a worktree too, which keeps the main checkout free for the lead.

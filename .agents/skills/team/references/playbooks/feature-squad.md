@@ -5,17 +5,17 @@
 
 ## Seats
 
-| Seat | Persona | M | L | Phase | Spawn | Owns |
-|---|---|---|---|---|---|---|
-| `pm` | pm | if scope is open | 1 | define | read-only | a spec section, proposed to the lead |
-| `architect` | architect | 1 | 1 | define | read-only | a draft of `contracts.md`, proposed to the lead |
-| `ux` | ux-designer | if UI is involved | if UI is involved | define, verify | read-only | a screen spec, proposed to the lead |
-| `dev-<stream>` | developer | 2 | 3–4 | build | `isolation: "worktree"`, background, in parallel | the files `contracts.md` assigns it |
-| `qa` | qa | 1 | 1 | verify | after integration | test files, if assigned |
-| `end-user` | end-user | – | if UI is involved | verify | after integration | nothing |
-| `reviewer` | code-reviewer | 1 | 1 | verify | after integration | nothing |
+| Seat | Persona | Tier | M | L | Phase | Spawn | Owns |
+|---|---|---|---|---|---|---|---|
+| `pm` | pm | standard | if scope is open | 1 | define | read-only | a spec section, proposed to the lead |
+| `architect` | architect | deep | 1 | 1 | define | read-only | a draft of `contracts.md`, proposed to the lead |
+| `ux` | ux-designer | standard | if UI is involved | if UI is involved | define, verify | read-only | a screen spec, proposed to the lead |
+| `dev-<stream>` | developer | standard | 2 | 3–4 | build | standing worktree, background, in parallel | the files `contracts.md` assigns it |
+| `qa` | qa | standard | 1 | 1 | verify | after integration | test files, if assigned |
+| `end-user` | end-user | standard | – | if UI is involved | verify | after integration | nothing |
+| `reviewer` | code-reviewer | deep | 1 | 1 | verify | after integration | nothing |
 
-Type modifiers add seats, such as security or the business analyst. If the work needs more than 4 developers, split it into separate runs and propose the split at the plan gate.
+Type modifiers add seats, such as security or the business analyst. If the work needs more than 4 developers, split it into separate runs and propose the split at the team gate.
 
 ## Communication
 
@@ -45,6 +45,6 @@ Type modifiers add seats, such as security or the business analyst. If the work 
 2. **Build** (parallel worktrees). Done when every `dev-*` has reported DONE with green validation in its worktree.
 3. **Integrate** (lead). Merge the streams one at a time. Done when validation is green on the feature branch.
 4. **Verify** (parallel). Done when every finding is fixed or rejected with a reason.
-5. Ship per SKILL.md step 7.
+5. Ship per SKILL.md step D5.
 
 **Deliverable**: one PR.

@@ -5,10 +5,10 @@
 
 ## Seats
 
-| Seat | Persona | Count | Spawn | Owns |
-|---|---|---|---|---|
-| `advocate-<option>` | the lens that fits the option (architect, security, business analyst) | one per option, 2–3 | background, in parallel | nothing |
-| `judge` | architect, or the persona closest to the decision's main risk | 1 | after the rounds | nothing |
+| Seat | Persona | Tier | Count | Spawn | Owns |
+|---|---|---|---|---|---|
+| `advocate-<option>` | the lens that fits the option (architect, security, business analyst) | deep | one per option, 2–3 | background, in parallel | nothing |
+| `judge` | architect, or the persona closest to the decision's main risk | deep | 1 | after the rounds | nothing |
 
 Size changes depth, not headcount. At S, the lead writes both cases itself. At L, the advocates may build a small spike to back their case.
 

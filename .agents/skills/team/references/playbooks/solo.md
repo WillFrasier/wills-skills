@@ -5,10 +5,10 @@
 
 ## Seats
 
-| Seat | Persona | S | M | L | Spawn | Owns |
-|---|---|---|---|---|---|---|
-| `dev` | developer, carrying the type's lens | 1 | 1 | 1 | foreground, works on the feature branch (no worktree) | every file the task touches |
-| `reviewer` | code-reviewer | – | 1 | 1 | after `dev` reports DONE | nothing (read-only) |
+| Seat | Persona | Tier | S | M | L | Spawn | Owns |
+|---|---|---|---|---|---|---|---|
+| `dev` | developer, carrying the type's lens | standard | 1 | 1 | 1 | standing worktree, foreground | every file the task touches |
+| `reviewer` | code-reviewer | deep | – | 1 | 1 | after `dev` reports DONE | nothing (read-only) |
 
 At size S, the lead does the review. Size never adds a second builder.
 
@@ -30,6 +30,6 @@ At size S, the lead does the review. Size never adds a second builder.
 
 1. Brief `dev`. It builds and self-validates. Done when it reports DONE with green validation output.
 2. The lead or `reviewer` reviews. Findings go back to `dev` by resume, for up to 2 fix rounds.
-3. Ship per SKILL.md step 7.
+3. Ship per SKILL.md step D5.
 
 **Deliverable**: one PR.
