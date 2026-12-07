@@ -35,7 +35,7 @@ Type modifiers add seats, such as security or the business analyst. If the work 
 | verifiers | lead | report | verify done | findings |
 | lead | the owning `dev-*` | resume | after triage | the findings for its files |
 
-**Named pairs**: only developers who share a contract boundary, such as `dev-ui` ↔ `dev-api`. A pair may agree on a clarification. Any change to `contracts.md` goes to the lead first.
+**Named pairs**: only developers who share a contract boundary, such as `dev-ui` ↔ `dev-api`. Spawn every developer, then resume each paired developer with its peer's agent id. If the developer agent type has no `SendMessage`, the lead relays peer messages. A pair may agree on a clarification. Any change to `contracts.md` goes to the lead first.
 
 **Visibility**: define seats work blind to each other. Developers read the shared files and their own worktree. Verifiers read the integrated branch, and none of them sees another verifier's report.
 

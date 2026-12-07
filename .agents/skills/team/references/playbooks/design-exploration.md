@@ -7,7 +7,7 @@
 
 | Seat | Persona | S | M | L | Spawn | Owns |
 |---|---|---|---|---|---|---|
-| `design-<direction>` | ux-designer (or architect, for an API) | 2 | 2–3 | 3 | background, in parallel | its own mock or spec files in its worktree |
+| `design-<direction>` | ux-designer (or architect, for an API) | 2 | 2–3 | 3 | `isolation: "worktree"`, background, in parallel | its own mock or spec files in its worktree |
 | `judge` | end-user (for UI) or architect (for an API) | 1 | 1 | 1 | after all the designers report | nothing |
 | `visual` | visual-designer | – | – | 1 | after the pick | style notes |
 

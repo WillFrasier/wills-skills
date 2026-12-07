@@ -35,10 +35,10 @@ Playbooks specify communication with these channels. Each one carries one kind o
 |---|---|---|---|
 | **brief** | lead → seat | the spawn prompt (template in [`../protocol.md`](../protocol.md)) | task, lens, acceptance criteria, ownership, absolute paths to shared files |
 | **report** | seat → lead | the seat ends its turn with `STATUS: DONE / QUESTION / BLOCKED` | results, questions, blockers, evidence |
-| **ping** | seat → lead, mid-run | `SendMessage` to `main`, where the harness supports it. Otherwise, use **report** | a question the seat can keep working around |
+| **ping** | seat → lead, mid-run | `SendMessage` to `main` (the lead's address), where the agent type has it. Otherwise, use **report** | a question the seat can keep working around |
 | **resume** | lead → seat | `SendMessage` to the seat's agent id from `roster.md` | answers, findings to fix, contract diffs, the next round's inputs |
 | **shared file** | lead writes, seats read | `brief.md`, `contracts.md`, `recipe.md` at absolute paths | decisions and interfaces every seat must honor |
-| **peer** | seat ↔ named seat | `SendMessage` between seats, where the harness supports it. Otherwise, the lead relays | contract clarifications only. The sender appends one line per message to `<team folder>/log.md` |
+| **peer** | seat ↔ named seat | `SendMessage` to the peer's agent id. Ids exist only after spawn, so the lead spawns both seats, then resumes each with its peer's id. If a seat's agent type has no `SendMessage`, the lead relays by ping and resume | contract clarifications only. The sender appends one line per message to `<team folder>/log.md` |
 
 ## Topologies
 
