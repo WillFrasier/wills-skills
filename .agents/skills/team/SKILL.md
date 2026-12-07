@@ -38,7 +38,7 @@ Gates come on top of proactive's stops:
 | Event | Gate |
 |---|---|
 | Assemble, or `/team <task>` | the full **team gate** (step A4) |
-| A build task for a live team | one line: playbook, seats it uses, deliverable, then "Go?" |
+| A build task for a live team | one line: playbook, size, the seats it runs at that size (from the playbook's Seats table, nothing more), deliverable, then "Go?" |
 | A question for a live team | none. Dispatch it at once |
 | Any seat that is new, or whose model or effort goes up | a full gate row for that seat. A seat already spawned changes tier only by respawning from its spec, so its row adds "respawn: loses context from N jobs" |
 
@@ -62,7 +62,7 @@ Gates come on top of proactive's stops:
 
 ### A1. Scope
 
-Read the task or goal, along with any issue or PR it references, and AGENTS.md / CLAUDE.md, the README, the package manifest and a file listing with line counts. When those settle every context signal below, skip the scout and say so in the gate. When you would need to open a source or test file, spawn a **scout** instead (`team-reader`, haiku, low effort, read-only in your checkout, no seat spec) to map the code for you: where the work lives, the patterns already in use, how tests are written and run, and the **context signals** that set model and effort (the codebase's size and familiarity, test strength, risky domains in scope). Ask it for at most 40 lines with file paths, no file contents. After that, read a source file yourself only to settle a specific question the map raises. Answer every question you can from the repo yourself.
+Read the task or goal, along with any issue or PR it references, and AGENTS.md / CLAUDE.md, the README, the package manifest and a file listing with line counts. When those settle every context signal below, skip the scout and say so in the gate. You may open one source file the task points at. When you would need more, spawn a **scout** instead (`team-reader`, haiku, low effort, read-only in your checkout, no seat spec) to map the code for you: where the work lives, the patterns already in use, how tests are written and run, and the **context signals** that set model and effort (the codebase's size and familiarity, test strength, risky domains in scope). Ask it for at most 40 lines with file paths, no file contents. After that, read a source file yourself only to settle a specific question the map raises. Answer every question you can from the repo yourself.
 
 Draft a **brief**: the goal, acceptance criteria, in and out of scope, the affected areas, the risks (security, data, privacy, money, prod, public API), and open questions.
 
@@ -136,6 +136,8 @@ Done when the team folder and the seat specs exist, plus the worktrees in worktr
 
 Pick the playbook for this task from the index, and read its file if you haven't this session; it may differ from the one the team was assembled under. Add the task's section and acceptance criteria to `brief.md`. If it needs a seat the team lacks, or a higher tier, that seat gets a gate row. Otherwise send the one-line build gate. The first task of `/team <task>` skips it, since the team gate covered it.
 
+Map the code as A1 does: one source file yourself at most, a scout for more.
+
 Done when the task is approved and you know which seats it uses.
 
 ### D2. Branch
@@ -147,7 +149,7 @@ For a code task, create a fresh feature branch for it per proactive's commit and
 
 ### D3. Run
 
-Send each seat the **task message** from `protocol.md`. Resume a seat with `SendMessage` to its agent id. If it has no id, or the id is dead, spawn it from its seat spec with the task message appended, passing the roster's `model` and `effort`, and record the new id in `roster.md`. Run every seat the gate showed; if you drop one, say why in the report. Run seats in parallel when the playbook allows; in place, a writer never runs beside another writer. Log each send and each report in `log.md` (protocol.md, Log).
+Send each seat the **task message** from `protocol.md`. Resume a seat with `SendMessage` to its agent id. If it has no id, or the id is dead, spawn it from its seat spec with the task message appended, passing the roster's `model` and `effort`, and record the new id in `roster.md`. Run every seat the gate showed; if you drop one, say why in the report. In the same command as each spawn or `SendMessage`, append the seat's `start` line to `log.md`; append `done`, `question` or `blocked` when its report arrives. `/team status` sees only these lines. Run seats in parallel when the playbook allows; in place, a writer never runs beside another writer. Log each send and each report in `log.md` (protocol.md, Log).
 
 Work the **inbox** with the answer ladder in `protocol.md`. Log every answer that changes scope or a contract under Decisions, and tell every seat a contract change affects. Escalate to the user only on a proactive stop, batched into one message, with unblocked seats still working.
 
@@ -161,7 +163,9 @@ For tasks whose deliverable is a written finding, skip to D5 and report the synt
 2. Run lint, typecheck, build and tests, and fix what integration broke.
 3. Run the playbook's review gates. Send each finding to the seat that owns the file, or fix it yourself when the fix is small.
 
-Done when validation is green and every finding is fixed or rejected with a reason.
+4. Call the advisor once validation is green, before you ship.
+
+Done when validation is green, every finding is fixed or rejected with a reason, and the advisor has seen the result.
 
 ### D5. Ship and report
 

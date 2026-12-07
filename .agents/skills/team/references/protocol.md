@@ -52,6 +52,8 @@ Question / Blocker: <one specific question, the options, your recommended answer
 Evidence: <commands run and their actual results, files changed;
           for code seats: branch and last commit SHA. At most 10 lines,
           file:line references, never file contents>
+Advisor: <one line: what the advisor told you before this report, or
+          "no advisor tool">
 ```
 
 ## Task message
