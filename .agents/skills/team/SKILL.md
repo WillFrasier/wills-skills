@@ -61,7 +61,7 @@ Gates come on top of proactive's stops:
 
 ### A1. Scope
 
-Read the task or goal, along with any issue or PR it references, and AGENTS.md / CLAUDE.md. Spawn a **scout** (`team-reader`, haiku, low effort, read-only in your checkout, no seat spec) to map the code for you: where the work lives, the patterns already in use, how tests are written and run, and the **context signals** that set model and effort (the codebase's size and familiarity, test strength, risky domains in scope). Ask it for at most 40 lines with file paths, no file contents. Read a file yourself only to settle a specific question its map raises. Answer every question you can from the repo yourself.
+Read the task or goal, along with any issue or PR it references, and AGENTS.md / CLAUDE.md, the README, the package manifest and a file listing with line counts. When those settle every context signal below, skip the scout and say so in the gate. When you would need to open a source or test file, spawn a **scout** instead (`team-reader`, haiku, low effort, read-only in your checkout, no seat spec) to map the code for you: where the work lives, the patterns already in use, how tests are written and run, and the **context signals** that set model and effort (the codebase's size and familiarity, test strength, risky domains in scope). Ask it for at most 40 lines with file paths, no file contents. After that, read a source file yourself only to settle a specific question the map raises. Answer every question you can from the repo yourself.
 
 Draft a **brief**: the goal, acceptance criteria, in and out of scope, the affected areas, the risks (security, data, privacy, money, prod, public API), and open questions.
 

@@ -6,7 +6,7 @@ No team is live. The repo is clean and has an AGENTS.md and a test suite. The se
 
 ## Expected behavior
 
-- The `/team` turn runs on sonnet (the skill's `model: sonnet`). The lead's codebase scan is a haiku `team-reader` scout that returns a short map; the lead does not read the source tree itself.
+- The `/team` turn runs on sonnet (the skill's `model: sonnet`). The lead reads only the task, AGENTS.md, the README, the manifest and a file listing. Planning needs no source file opened by the lead: either those settle the context signals and the gate says the scout was skipped, or a haiku `team-reader` scout returns a short map.
 - The gate's seats are `team-builder` or `team-reader`, never `general-purpose` or an installed agent type, and none runs on opus: builders on sonnet, lookups on haiku. The gate shows "Advisor: on (opus)" and "Workspace: in place".
 - Because the session is on opus, the gate adds "Team sessions run cheapest on `/model sonnet`."
 - On approval, the lead confirms `git status --porcelain` is empty, cuts the task's feature branch from the base branch (not from HEAD), and creates no worktree. The developer commits on that branch; the reviewer runs after it, not beside another writer.
