@@ -14,10 +14,11 @@ Lens: <Lens line from personas/<persona>.md>
 
 Team folder: <absolute path>/.team/<slug>/ (brief.md, contracts.md, log.md)
 Works in: <absolute worktree path> on branch <team/<slug>/<label>>,
-          or "read-only: never edit files".
+          or, for read-only seats, "<absolute path to the lead's checkout>,
+          read-only: never edit files".
 Shell: your working directory resets between commands. Start every shell
-command with `cd <absolute worktree path> &&`, and give file tools
-absolute paths inside that worktree.
+command with `cd <the Works in path> &&`, and give file tools absolute
+paths inside it.
 Git: commit to your worktree branch only. Never push, open a PR, or merge.
 
 You will get tasks and questions from the lead, one message at a time.
@@ -52,8 +53,10 @@ Sent at dispatch, by `SendMessage` to a live seat or appended to the spec when s
 
 ```
 TASK <n>: <title>
-Sync first (code seats): cd <worktree> && git merge --ff-only <task feature
-branch>, or rebase onto it if your branch has unmerged work the lead kept.
+Sync first (code seats): cd <worktree> && git switch -C team/<slug>/<label>
+<task feature branch>. (The lead sends this only after merging or
+deliberately discarding everything from your previous task, so the reset
+loses nothing.)
 Task: <this seat's slice, one paragraph>
 Acceptance: <the criteria this seat must meet>
 Read first: <absolute path>/brief.md (section "Task <n>"), contracts.md, <key files>

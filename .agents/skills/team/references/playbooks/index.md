@@ -33,7 +33,7 @@ Playbooks specify communication with these channels. Each one carries one kind o
 
 | Channel | Direction | Mechanism | Carries |
 |---|---|---|---|
-| **brief** | lead → seat | the spawn prompt (template in [`../protocol.md`](../protocol.md)) | task, lens, acceptance criteria, ownership, absolute paths to shared files |
+| **brief** | lead → seat | the seat spec plus a task or ask message (templates in [`../protocol.md`](../protocol.md)) | task, lens, acceptance criteria, ownership, absolute paths to shared files |
 | **report** | seat → lead | the seat ends its turn with `STATUS: DONE / QUESTION / BLOCKED` | results, questions, blockers, evidence |
 | **ping** | seat → lead, mid-run | `SendMessage` to `main` (the lead's address), where the agent type has it. Otherwise, use **report** | a question the seat can keep working around |
 | **resume** | lead → seat | `SendMessage` to the seat's agent id from `roster.md` | answers, findings to fix, contract diffs, the next round's inputs |
@@ -77,7 +77,7 @@ Each seat in a playbook's Seats table has a default **tier**. The tier maps to t
 | **standard** | `sonnet` | `medium` | builders and most specialists: developers, QA, UX, PM, researchers, designers |
 | **light** | `haiku` | `low` | mechanical work against a proven recipe: sweep workers, short lookups |
 
-The Agent tool also offers `fable` as a model, and `xhigh` and `max` as efforts. Use them only when the user asks for them or edits this table.
+The Agent tool also offers `fable` as a model and `max` as an effort. Use them only when the user asks for them or edits this table.
 
 **Override signals.** Start from the default. Move a seat **up** one tier, or raise only its effort one step, for each signal that applies to its slice:
 
@@ -92,7 +92,7 @@ Move a seat **down** one tier, or lower only its effort, when:
 - Strong tests cover the seat's files, so mistakes are caught cheaply.
 - The edits are mechanical (renames, copy, config values).
 
-Never move a deep critic or the code reviewer below standard. Every override shows its signal in the gate's "Why this tier" column.
+Moving **up** from deep raises effort one step, to `xhigh`, and never further. Never move a deep critic or the code reviewer below standard. Every override shows its signal in the gate's "Why this tier" column.
 
 ## Worktrees
 
@@ -102,4 +102,4 @@ A seat whose Spawn column says **worktree** works in a **standing worktree** tha
 git worktree add <repo parent>/<repo>-team-<slug>-<label> -b team/<slug>/<label>
 ```
 
-The worktree lives until the seat is dropped or the team disbands. At each dispatch the seat syncs it to the task's feature branch. A seat that writes code alone (Solo, Builder + critic) may work in a worktree too, which keeps the main checkout free for the lead.
+The worktree lives until the seat is dropped or the team disbands. At each dispatch the seat resets it to the task's feature branch, after the lead has merged or discarded the seat's previous work. Every seat that writes code gets one, even a lone builder, so the lead's checkout stays free for integration and review.

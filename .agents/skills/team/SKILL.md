@@ -28,7 +28,7 @@ Gates come on top of proactive's stops:
 | Assemble, or `/team <task>` | the full **team gate** (step A4) |
 | A build task for a live team | one line: playbook, seats it uses, deliverable, then "Go?" |
 | A question for a live team | none. Dispatch it at once |
-| Any seat that is new, or whose model or effort goes up | a full gate row for that seat |
+| Any seat that is new, or whose model or effort goes up | a full gate row for that seat. A seat already spawned changes tier only by respawning from its spec, so its row adds "respawn: loses context from N jobs" |
 
 ## Modes
 
@@ -90,13 +90,13 @@ Send the user one message:
   | Seat | Persona → agent type | Model | Effort | Works in | Purpose | Why this tier |
   |---|---|---|---|---|---|---|
   | `dev-api` | developer → `dev` | sonnet | medium | worktree `<abs path>` | builds the invite API | playbook default |
-  | `security` | security → `general-purpose` | opus | xhigh | read-only | reviews token handling | up: auth code has no tests |
+  | `security` | security → `general-purpose` | opus | xhigh | read-only (lead's checkout) | reviews token handling | up from deep: auth code has no tests |
 
 - **Cost**: the seat count, how many run at once, and a rough relative cost (for example "3 standard seats and 1 deep seat; a deep seat costs several standard ones").
 - **Questions**: open questions from A1, numbered, each with your recommended answer, so the user can reply "yes to all".
 - Close with "Create this team and go?", or "Create this team?" for `/team assemble`.
 
-Wait for the reply. Apply any edits, such as a changed model or effort, and go.
+Wait for the reply. Apply any edits, such as a changed model or effort, and go. Edits at this gate are free, because no seat has spawned yet.
 
 Done when the user has approved.
 
@@ -125,7 +125,7 @@ Done when the task is approved and you know which seats it uses.
 
 ### D2. Branch
 
-For a code task, create a fresh feature branch for it per proactive's commit and PR behaviour. Each task gets its own branch and its own PR. Each code seat's task message tells it to sync its worktree to that branch first.
+For a code task, create a fresh feature branch for it per proactive's commit and PR behaviour. Each task gets its own branch and its own PR. Each code seat's task message tells it to reset its worktree branch to that branch first. Send that only once D4 of its previous task has merged or discarded all of its work.
 
 ### D3. Run
 
@@ -161,7 +161,7 @@ Done when the user has one answer that carries every consulted seat's view.
 
 ## Reshape
 
-`add`, `drop` and `swap` change the roster. An added seat, or one moved up a tier, gets a gate row first. Before a dropped seat's worktree is removed, its unmerged work is merged or the user agrees to discard it. Update `roster.md` and the seat specs.
+`add`, `drop` and `swap` change the roster. An added seat, or one moved up a tier, gets a gate row first. Model and effort are fixed when a seat spawns, so changing either for a spawned seat means respawning it from its spec with the new values, which drops its context. Before a dropped seat's worktree is removed, its unmerged work is merged or the user agrees to discard it. Update `roster.md` and the seat specs.
 
 ## Disband
 

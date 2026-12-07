@@ -21,7 +21,7 @@ Anthropic (2025), *How we built our multi-agent research system*: https://www.an
 - **Effort judgment.** Agents misjudge how much effort a task needs, so the prompts embed scaling rules.
 - **Delegation.** A good delegation gives the subagent an objective, an output format, tool guidance, and clear task boundaries.
 
-Rules supported: the **Research** playbook, rule 6 (spend to match value), the size-based headcounts, and the agent brief template in `protocol.md`.
+Rules supported: the **Research** playbook, rule 6 (spend to match value), the size-based headcounts, and the seat spec and task message in `protocol.md`.
 
 ## Most failures are design failures
 
