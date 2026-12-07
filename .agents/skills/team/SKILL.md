@@ -89,7 +89,7 @@ Done when every open question is one only the user can answer.
 
 ### A2. Shape, size, type
 
-Read the top of [`references/playbooks/index.md`](references/playbooks/index.md), down to its Rules heading, and pick the playbook by the job's **shape**, using its "Choosing a shape" questions. Read only the chosen playbook's file, plus the next one if you chain. Each playbook file gives its Seats table (count per size, default tier) and its Communication table (every path the team may use). Run the team exactly to those tables. For `/team assemble` with no single task, read no playbook file: staff a developer plus the seats the type modifiers imply, name the playbook each kind of request will use, and read a playbook's file at the first dispatch that uses it.
+Run `sed -n '1,/^## Rules every/p'` on [`references/playbooks/index.md`](references/playbooks/index.md) every time, even when the job looks small or obvious, and pick the playbook by the job's **shape**, using its "Choosing a shape" questions. Read only the chosen playbook's file, plus the next one if you chain. Each playbook file gives its Seats table (count per size, default tier) and its Communication table (every path the team may use). Run the team exactly to those tables. For `/team assemble` with no single task, read no playbook file: staff a developer plus the seats the type modifiers imply, name the playbook each kind of request will use, and read a playbook's file at the first dispatch that uses it.
 
 Size the work, which sets headcount and gates within the playbook:
 
@@ -101,7 +101,7 @@ Size the work, which sets headcount and gates within the playbook:
 
 When a case is borderline, size up when there is risk and size down when the change is cheap to redo. Tag the type (`ui`, `copy`, `backend`, `data`, `security`, `infra`, `bug`, `refactor`, pricing/billing) and apply the type modifiers from the index. Pick personas from [`references/personas/index.md`](references/personas/index.md) alone. Never read a persona file yourself: each seat reads its own, from the path in its seat spec. When you're unsure whether more agents will help, read [`references/research.md`](references/research.md) and choose the smaller team.
 
-Done when you have a playbook (or chain), a size, type tags, the seats with their Communication rows and any named pairs, and, for parallel work, workstreams or shards with file ownership.
+Done when you have a playbook (or chain) whose file you have read, the number of the "Choosing a shape" question that matched, a size, type tags, the seats with their Communication rows and any named pairs, and, for parallel work, workstreams or shards with file ownership.
 
 ### A3. Agent type, model, effort
 
@@ -117,8 +117,10 @@ Done when every seat has an agent type, a model, an effort, and a reason for any
 
 Send the user one message:
 
-- **Plan**: playbook and why the shape fits, size, type, and the deliverable (a PR per build task, or a written finding).
+- **Plan**: the playbook file (for example `proposal.md`, matched by Choosing a shape question 1) and why the shape fits, size, type, and the deliverable (a PR per build task, or a written finding).
 - **Team** table, one row per seat:
+
+  Every persona is a name from the personas index table, and every seat label comes from the playbook's Seats table.
 
   | Seat | Persona → agent type | Model | Effort | Works in | Purpose | Why this tier |
   |---|---|---|---|---|---|---|
@@ -135,7 +137,7 @@ Done when the gate is printed, and under `--plan`, approved.
 
 ### A5. Set up
 
-1. Write the **team folder**, `.team/<slug>/`, and add `.team/` to `.git/info/exclude`:
+1. Write the **team folder**, `.team/<slug>/`, for every team, including one assembled for a single question, and add `.team/` to `.git/info/exclude`:
    - `brief.md`: the approved brief plus a **Decisions** log. Only you edit it.
    - `contracts.md` (M and L): every interface that crosses a seat boundary, and file ownership. Only you edit it.
    - `seats/<label>.md`: each seat's **seat spec** (template in [`references/protocol.md`](references/protocol.md)). You spawn the seat from it, in this session or a later one.

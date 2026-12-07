@@ -1,18 +1,17 @@
-# Unit economics (founder model, used in the investor deck)
+# Unit economics (founder model, investor deck slide 9)
 
-Per box, full price:
-| Line | $ |
+PawBox ships one box (4 weeks of food) every 4 weeks and bills $89 per month.
+
+| Per month | $ |
 |---|---|
 | Price | 89.00 |
-| Food (COGS) | 38.00 |
-| Cold-chain shipping (blended average) | 18.00 |
+| Food | 38.00 |
+| Shipping (blended national average) | 18.00 |
 | Packaging + ice | 4.00 |
-| **Contribution per month** | **29.00** |
+| **Contribution** | **29.00** |
 
-Acquisition (paid-ads test, Oct 2026): $3,000 spend → 50 signups → **CAC = $60**.
-(Promo discount of 50% on months 1–2 applies to all new signups, as in the pilot.)
-
-Retention assumption: **3% monthly churn** (industry benchmark for subscription boxes).
-LTV = $29 / 0.03 = **$967**. **LTV/CAC = 16x.** Payback = ~2 months.
-
-Ask: raise $2M to launch in all 48 contiguous states in Q2 2027.
+**Churn:** subscribers fell 212 → 201 → 193 over months 4–6 (5.2%, then 4.0%), trending
+down; we model **3% a month** at scale.
+**LTV** = $29 / 3% = **$967**.
+**CAC** = **$60** (October paid-social test: $3,000 → 50 signups).
+**LTV/CAC = 16x.**
