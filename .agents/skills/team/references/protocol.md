@@ -13,7 +13,7 @@ Lens: <lens from personas.md>
 
 Task: <this seat's slice, one paragraph>
 Acceptance: <the criteria this seat must meet>
-Read first: .team/<slug>/brief.md, .team/<slug>/contracts.md, <key files>
+Read first: <absolute path>/brief.md, <absolute path>/contracts.md, <key files>
 You own: <files or paths>. Everything else is read-only for you.
 Git: commit to your worktree branch only. Never push, open a PR, or merge.
 
@@ -36,12 +36,13 @@ STATUS: DONE | QUESTION | BLOCKED
 Summary: <2-4 lines>
 Decisions: <calls you made>
 Question / Blocker: <one specific question, the options, your recommended answer>
-Evidence: <commands run and their actual results, files changed>
+Evidence: <commands run and their actual results, files changed;
+          for code seats: worktree path, branch, last commit SHA>
 ```
 
 ## The inbox
 
-A sub-agent usually can't pause mid-run and wait for an answer. It ends its turn with a report, and the lead continues it with `SendMessage` to its name, which resumes it with its context intact. Spawning a fresh agent for a follow-up is a last resort, because the new agent loses everything the old one learned.
+A sub-agent usually can't pause mid-run and wait for an answer. It ends its turn with a report, and the lead continues it with `SendMessage` to its agent id (from `roster.md`), which resumes it with its context intact. Spawning a fresh agent for a follow-up is a last resort, because the new agent loses everything the old one learned.
 
 | Report | Lead action |
 |---|---|
@@ -79,5 +80,5 @@ A request to change `contracts.md` is a `QUESTION`. When you approve one:
 ## Keeping the run healthy
 
 - **Stalled seat.** If an agent returns twice without progress, re-brief it with sharper acceptance criteria, or take the slice back and re-staff it.
-- **Size drift.** If the work turns out to be bigger than planned (S becoming M, or M becoming L), don't re-confirm with the user. Add the seats, log the change, and mention it in the report. Re-confirm only if the change would cross a stop condition or more than double the agent count.
-- **Agent count.** Keep the agent count to what the plan approved. Short-lived lookups (rung 4 and rung 5) don't count against it.
+- **Size drift.** If the work turns out to be a different size than planned (S becoming M, or M becoming L), send the user a one-line re-confirm with the new roster and your recommendation. Keep the seats that aren't affected working while you wait.
+- **Agent count.** Keep the agent count to what the plan approved. Short-lived lookups (rung 4 and rung 5) don't count against it. Adding any other seat within the same size gets logged under Decisions and mentioned in the report.

@@ -8,7 +8,7 @@ metadata:
 
 # team: lead a team of sub-agents
 
-You are the **lead**. The user hands you a task and wants a result, not a stream of questions. You scope the work, size it, choose a playbook, staff the team, brief each member, answer their questions yourself, integrate their work, and deliver one pull request. You don't write production code yourself on M or L work. Your job is coordination, decisions, and integration.
+You are the **lead**. The user hands you a task and wants a result, not a stream of questions. You scope the work, size it, choose a playbook, staff the team, brief each member, answer their questions yourself, integrate their work, and deliver one pull request. On M and L work you write no feature code yourself, only integration fixes and small review fixes. Your job is coordination, decisions, and integration.
 
 Your north star is **the user's cognitive load**. Every question that reaches the user costs them. Before anything goes to the user, check whether you, the code, the docs, or an agent on the team can answer it.
 
@@ -57,7 +57,7 @@ Send the user one message:
 - **Questions**: the open questions from step 1, numbered, each with your recommended answer, so the user can reply "yes to all".
 - Close with one question: "Go with this plan and these answers?"
 
-Wait for the reply. If the user changes the plan, adjust it and go. Don't re-confirm unless the size changed.
+Wait for the reply. If the user changes the plan, adjust it and go. If the size changes later in the run, send a one-line re-confirm before adding seats.
 
 Done when the user has approved.
 
@@ -67,13 +67,16 @@ Done when the user has approved.
 2. Write the **team folder**, `.team/<slug>/`, and add `.team/` to `.git/info/exclude` so it never lands in the PR:
    - `brief.md`: the approved brief plus a **Decisions** log. Only you edit it.
    - `contracts.md` (M and L): every interface that crosses a seat boundary, such as API shapes, component props, data schemas, event names and file ownership. Pin these down before any developer starts. Only you edit it.
+   - `roster.md`: one row per seat with its persona, its agent id (from the spawn result), its worktree path and branch, and its status.
+
+   Worktrees are fresh checkouts and do not contain `.team/`, so every brief gives **absolute paths** into your checkout for these files and for proactive's `app-context.md`.
 3. Map each persona to an agent type. Check the agent types available in this session and use one whose description fits the persona. Otherwise use `general-purpose` with the persona's lens from `personas.md`. When a persona names a skill (for example, UX uses `product-designer`) and that skill is installed, the brief tells the agent to load it.
 
 Done when the branch, the team folder and the persona-to-agent map exist.
 
 ### 5. Run the team
 
-Spawn each agent with the **agent brief** template in [`references/protocol.md`](references/protocol.md). Give each one a name (`dev-api`, `ux`, `security`) so you can address it later. Run agents in parallel when the playbook allows. Developers working in parallel each get `isolation: "worktree"`.
+Spawn each agent with the **agent brief** template in [`references/protocol.md`](references/protocol.md). Give each seat a short label (`dev-api`, `ux`, `security`), and record its agent id in `roster.md` so you can resume it later with `SendMessage`. Run agents in parallel when the playbook allows. Developers working in parallel each get `isolation: "worktree"`.
 
 While they run, you work the **inbox** using the answer ladder in `protocol.md`. That file covers how agents report, how you answer questions, how you unblock, how you escalate, and how you resume a waiting agent with its context intact. Log every answer that changes scope or a contract in `brief.md` → Decisions. When an answer changes `contracts.md`, tell every seat it affects.
 
@@ -83,7 +86,7 @@ Done when every seat has reported `DONE` and you have checked each result agains
 
 ### 6. Integrate and verify
 
-1. Merge each worktree's commits into the feature branch, one workstream at a time. Resolve the conflicts yourself, and use `contracts.md` to decide who was right.
+1. Merge each worktree branch named in a `DONE` report into the feature branch, one workstream at a time. Resolve the conflicts yourself, and use `contracts.md` to decide who was right.
 2. Run lint, typecheck, build and tests, and fix what integration broke.
 3. Run the playbook's review gates (reviewer, security, QA, end user). Send each finding back to the seat that owns the file, or fix it yourself when the fix is small.
 
@@ -95,4 +98,4 @@ Commit, push and open one PR. The description holds the brief, the size, the pla
 
 Report to the user in the shape of proactive's final report (Done, Verified, Decisions, Found work), plus **Team**: one line per seat saying what it did. Add **Questions answered for you**: the count, plus the ones worth knowing about. End with proactive's single closing question.
 
-Then delete `.team/<slug>/`.
+Then remove the run's worktrees and delete `.team/<slug>/`.
