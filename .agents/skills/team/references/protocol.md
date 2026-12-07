@@ -80,5 +80,5 @@ A request to change `contracts.md` is a `QUESTION`. When you approve one:
 ## Keeping the run healthy
 
 - **Stalled seat.** If an agent returns twice without progress, re-brief it with sharper acceptance criteria, or take the slice back and re-staff it.
-- **Size drift.** If the work turns out to be a different size than planned (S becoming M, or M becoming L), send the user a one-line re-confirm with the new roster and your recommendation. Keep the seats that aren't affected working while you wait.
+- **Size drift.** If the work turns out to be a different size or shape than planned (S becoming M, or Solo turning into an Investigation), send the user a one-line re-confirm with the new roster and your recommendation. Keep the seats that aren't affected working while you wait.
 - **Agent count.** Keep the agent count to what the plan approved. Short-lived lookups (rung 4 and rung 5) don't count against it. Adding any other seat within the same size gets logged under Decisions and mentioned in the report.

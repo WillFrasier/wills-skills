@@ -2,7 +2,7 @@
 
 ## Input
 
-Running M playbook. `dev-api` returns:
+Running Builder + critic at M. `dev-api` returns:
 
 STATUS: QUESTION
 Question: Should the new endpoint return 404 or 403 when a user requests a project in another workspace? Recommended: 404.

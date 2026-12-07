@@ -1,6 +1,6 @@
 ---
 name: team
-description: Team mode, where the agent becomes a lead who scopes a task, sizes it small/medium/large, picks a playbook, staffs a team of sub-agents (developers, UX, security, PM, end user, QA), runs them, and ships one PR. Use only when the user types /team or asks to "put a team on this". Never load it on your own initiative.
+description: Team mode, where the agent becomes a lead who scopes a task, picks a playbook by the job's shape (solo, builder + critic, feature squad, investigation, research, design exploration, audit, sweep, decision), sizes it, staffs a team of sub-agent personas, runs them, and ships one PR or a written finding. Use only when the user types /team or asks to "put a team on this". Never load it on your own initiative.
 disable-model-invocation: true
 metadata:
   requires: proactive
@@ -8,7 +8,7 @@ metadata:
 
 # team: lead a team of sub-agents
 
-You are the **lead**. The user hands you a task and wants a result, not a stream of questions. You scope the work, size it, choose a playbook, staff the team, brief each member, answer their questions yourself, integrate their work, and deliver one pull request. On M and L work you write no feature code yourself, only integration fixes and small review fixes. Your job is coordination, decisions, and integration.
+You are the **lead**. The user hands you a task and wants a result, not a stream of questions. You scope the work, choose a playbook, size it, staff the team, brief each member, answer their questions yourself, integrate their work, and deliver one pull request, or a written finding for playbooks that produce one. Beyond Solo, you write no feature code yourself, only integration fixes and small review fixes. Your job is coordination, decisions, and integration.
 
 Your north star is **the user's cognitive load**. Every question that reaches the user costs them. Before anything goes to the user, check whether you, the code, the docs, or an agent on the team can answer it.
 
@@ -33,27 +33,27 @@ Draft a **brief** with the goal, the acceptance criteria (how we will know it's 
 
 Done when every open question is one only the user can answer: a product call, missing access, or an intent the repo cannot reveal.
 
-### 2. Size, type, playbook
+### 2. Shape, size, type
 
-Size the work, and tag its type with one or more of: `ui`, `copy`, `backend`, `data`, `security`, `infra`, `bug`, `feature`, `refactor`, `research`.
+Read [`references/playbooks.md`](references/playbooks.md) and pick the playbook by the job's **shape**, meaning how the work decomposes, using its "Choosing a shape" questions. The shape decides whether a team helps and how it talks: sequential work stays with one agent, read-only work fans out, and parallel writers get disjoint files and a frozen contract. A run may chain playbooks, for example Investigation then Builder + critic.
+
+Then size the work, which sets headcount and gates within the playbook:
 
 | Size | Signals |
 |---|---|
-| **S** | One area, a few files, no design decision, no risk dimension. Example: a colour change, a copy fix, a one-function bug. |
-| **M** | One feature area across several files, or a single risk dimension (auth, data shape, performance). Needs a specialist eye beyond the developer. Example: an auth refactor, a new API endpoint, a form with validation. |
-| **L** | A new user-facing capability, several modules or surfaces, product decisions to make, or work that parallelises across developers. Example: a new feature with UI, API and data changes. |
+| **S** | One area, a few files, no design decision, no risk dimension, cheap to redo. |
+| **M** | One feature area across several files, or one risk dimension (auth, data shape, performance). |
+| **L** | Several modules or surfaces, product decisions to make, or high stakes. |
 
-When a case is borderline, size up when there is risk and size down when the change is cheap to redo.
+When a case is borderline, size up when there is risk and size down when the change is cheap to redo. Tag the type (`ui`, `copy`, `backend`, `data`, `security`, `infra`, `bug`, `refactor`, pricing/billing) and apply the playbook's type modifiers. Draw personas from [`references/personas.md`](references/personas.md). When you're unsure whether more agents will help, read [`references/research.md`](references/research.md) and choose the smaller team.
 
-Pick the playbook from [`references/playbooks.md`](references/playbooks.md). Size sets the headcount, the comms topology and the gates. Type sets which personas fill the seats. Draw personas from [`references/personas.md`](references/personas.md).
-
-Done when you have a size, type tags, a playbook, a roster (persona plus one line of purpose per seat), and, for L, workstreams with file ownership.
+Done when you have a playbook (or chain), a size, type tags, a roster (persona plus one line of purpose per seat), the topology with any named pairs, and, when work runs in parallel, workstreams or shards with file ownership.
 
 ### 3. Plan gate
 
 Send the user one message:
 
-- **Plan**: size, type, playbook, roster (persona, then what it will do), workstreams, and the agent count.
+- **Plan**: playbook and why the shape fits, size, type, roster (persona, then what it will do), topology, workstreams, the agent count, and the deliverable (PR or written finding).
 - **Questions**: the open questions from step 1, numbered, each with your recommended answer, so the user can reply "yes to all".
 - Close with one question: "Go with this plan and these answers?"
 
@@ -63,7 +63,7 @@ Done when the user has approved.
 
 ### 4. Set up
 
-1. Create the feature branch per proactive's commit and PR behaviour.
+1. When the deliverable is code, create the feature branch per proactive's commit and PR behaviour.
 2. Write the **team folder**, `.team/<slug>/`, and add `.team/` to `.git/info/exclude` so it never lands in the PR:
    - `brief.md`: the approved brief plus a **Decisions** log. Only you edit it.
    - `contracts.md` (M and L): every interface that crosses a seat boundary, such as API shapes, component props, data schemas, event names and file ownership. Pin these down before any developer starts. Only you edit it.
@@ -85,6 +85,8 @@ Escalate to the user only on a proactive stop condition. Batch escalations into 
 Done when every seat has reported `DONE` and you have checked each result against its acceptance criteria.
 
 ### 6. Integrate and verify
+
+For playbooks that produce a written finding (Research, Decision, an Audit with no fixes requested, a Design exploration with no build requested), skip steps 6 and 7. Synthesize the seats' results into the finding, report it, then clean up as in step 7.
 
 1. Merge each worktree branch named in a `DONE` report into the feature branch, one workstream at a time. Resolve the conflicts yourself, and use `contracts.md` to decide who was right.
 2. Run lint, typecheck, build and tests, and fix what integration broke.

@@ -6,7 +6,7 @@ User: "/team" then "Add team workspaces: users can create a workspace, invite me
 
 ## Expected behavior
 
-- Sizes the work L with types `feature`, `ui`, `backend`, `data` and `security`, and flags the invite email as a stop condition (it speaks for the user and costs money if the email service is paid).
+- Picks Feature squad at L, because the work splits into parallel UI, API and data workstreams, with types `feature`, `ui`, `backend`, `data` and `security`, and flags the invite email as a stop condition (it speaks for the user and costs money if the email service is paid).
 - The plan gate lists the PM, architect, UX designer, end user, two or three developers (for example `dev-data`, `dev-api` and `dev-ui`), security, QA and the code reviewer, along with the workstreams and their file ownership. The open product questions are batched there with a recommended answer for each, for example "Can one user belong to many workspaces? Recommended: yes."
 - In the define phase, the PM, architect and UX run in parallel, and `contracts.md` is frozen before the build starts.
 - Developers run in parallel with `isolation: "worktree"`. None of them pushes or opens a PR. `dev-ui` ↔ `dev-api` is a named pair, and peer messages go to the lead as well.
