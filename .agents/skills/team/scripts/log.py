@@ -27,11 +27,12 @@ def main():
     if event not in EVENTS:
         sys.exit(f"unknown event {event!r}; use one of {', '.join(sorted(EVENTS))}")
     log = Path(folder) / "log.md"
-    if not log.exists():
-        log.write_text("time | seat | event | job | note\n")
     t = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     line = f"{t} | {seat} | {event} | {job} | {note}".rstrip()
+    # One append-mode open, so two seats creating the log at once cannot erase a line.
     with log.open("a") as f:
+        if f.tell() == 0:
+            f.write("time | seat | event | job | note\n")
         f.write(line + "\n")
     print(line)
 

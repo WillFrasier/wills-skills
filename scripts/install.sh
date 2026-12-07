@@ -131,28 +131,12 @@ install_skill() {
 
   if [ "$DRY_RUN" -eq 1 ]; then rm "$new_manifest"; else mv "$new_manifest" "$old_manifest"; fi
 
-  # Expose the skill to Claude Code.
-  local link="$CLAUDE_SKILLS_DIR/$name" target="../../.agents/skills/$name"
-  [ "$AGENTS_SKILLS_DIR" = "$HOME/.agents/skills" ] || target="$dest"
-  if [ -L "$link" ]; then
-    local current; current="$(readlink "$link")"
-    if [ "$current" != "$target" ] && [ "$current" != "$dest" ]; then
-      echo "!! $name: $link already points to $current, leaving it" >&2
-    fi
-  elif [ -e "$link" ]; then
-    echo "!! $name: $link exists and is not a symlink, leaving it" >&2
-  else
-    run mkdir -p "$CLAUDE_SKILLS_DIR"
-    run ln -s "$target" "$link"
-    echo "    linked $link -> $target"
-  fi
-
   # Expose the skill's sub-agent definitions, if any, as user-level agents.
-  local agent_file agent_link
-  for agent_file in "$dest"/agents/*.md; do
-    [ -e "$agent_file" ] || [ "$DRY_RUN" -eq 1 ] || continue
-    [ -e "$src/agents/$(basename "$agent_file")" ] || continue
-    agent_link="$CLAUDE_AGENTS_DIR/$(basename "$agent_file")"
+  local agent_src agent_file agent_link
+  for agent_src in "$src"/agents/*.md; do
+    [ -e "$agent_src" ] || continue
+    agent_file="$dest/agents/$(basename "$agent_src")"
+    agent_link="$CLAUDE_AGENTS_DIR/$(basename "$agent_src")"
     if [ -L "$agent_link" ]; then
       [ "$(readlink "$agent_link")" = "$agent_file" ] || echo "!! $name: $agent_link points elsewhere, leaving it" >&2
     elif [ -e "$agent_link" ]; then
@@ -162,6 +146,14 @@ install_skill() {
       run ln -s "$agent_file" "$agent_link"
       echo "    linked $agent_link -> $agent_file"
     fi
+  done
+  # Drop links to agents this skill no longer ships.
+  for agent_link in "$CLAUDE_AGENTS_DIR"/*.md; do
+    [ -L "$agent_link" ] || continue
+    case "$(readlink "$agent_link")" in
+      "$dest/agents/"*) [ -e "$src/agents/$(basename "$agent_link")" ] || {
+        run rm "$agent_link"; echo "    unlinked $agent_link (dropped upstream)"; } ;;
+    esac
   done
 }
 
