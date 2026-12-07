@@ -17,10 +17,11 @@ Your north star is **the user's cognitive load**. Every question that reaches th
 
 Your second constraint is **context**: every token you hold is re-read on each of your turns, and each seat's starting context is paid once per spawn. Spend it where it buys judgment.
 
-- **Models.** Seats run on haiku for search and lookups and sonnet for everything else (tiers in the playbooks index). Opus enters only as the **advisor**: seats and you call it before committing to an approach and before reporting done. This skill runs on sonnet for every `/team …` turn; a reply without `/team` runs on the session model, so every gate asks for a `/team go` reply.
+- **Models.** Seats run on haiku for search and lookups and sonnet for everything else (tiers in the playbooks index). Opus enters only as the **advisor**: seats and you call it before committing to an approach and before reporting done. Run yourself on sonnet too: this skill sets sonnet for each `/team …` turn, but a plain reply runs on the session model, and every switch between models rebuilds the prompt cache. So when the session model is not sonnet, the first gate adds one line: "Team sessions run cheapest on `/model sonnet`."
 - **Seat agents.** Every seat spawns as `team-builder` (writes code) or `team-reader` (read-only): a few thousand tokens of base context instead of tens of thousands. The only exception is a seat that needs tools they lack, such as browser tools for the end user.
 - **Your reads.** Read only the files this skill names for the step you are on. Send codebase exploration to a **scout** seat and keep its summary, not the files. Never read a whole file a seat already summarized.
 - **Their reads.** Every message gives absolute paths and the few files a seat needs, never pasted content. Reports stay inside the report format.
+- **Between tasks.** Team state lives in `.team/`, so after a task's report, `/clear` costs nothing: you restart at base context and seats respawn cheaply from their specs. Suggest it in the report when your context has grown large.
 
 ## Autonomy and stops
 
@@ -45,7 +46,7 @@ Gates come on top of proactive's stops:
 | The user says | Mode |
 |---|---|
 | `/team <task>` | **Assemble** a team for the task, then **dispatch** the task to it. One gate covers both. |
-| `/team go [edits]` | Approve the open gate, applying any edits, and carry on. |
+| `/team go [edits]` | Approve the open gate, applying any edits, and carry on (a plain "go" works too). |
 | `/team assemble <goal or area>` | **Assemble** a standing team. Nothing runs yet. |
 | `--worktree` on assemble or `<task>` | Code seats work in standing worktrees instead of your checkout (see the playbooks index, Where seats work). |
 | `/team ask <question>`, or "ask the team …" | **Ask**: route the question to the seats, relay their answers. |
@@ -108,7 +109,7 @@ Send the user one message:
 - **Advisor**: "on (opus)" when you have the advisor tool. Otherwise say it is off and that `/advisor opus` turns it on for you and every seat.
 - **Workspace**: "in place" (code seats work in your checkout, on the task's branch, one writer at a time; the checkout must be clean and left alone while a task runs) or "worktrees" with the reason (`--worktree`, or a playbook with parallel writers).
 - **Questions**: open questions from A1, numbered, each with your recommended answer, so the user can reply "yes to all".
-- Close with "Reply `/team go` to create this team and start", or "Reply `/team go` to create this team" for `/team assemble`. Edits go after it, for example `/team go dev on haiku`.
+- Close with "Create this team and go?", or "Create this team?" for `/team assemble`.
 
 Wait for the reply. Apply any edits, such as a changed model or effort, and go. Edits at this gate are free, because no seat has spawned yet.
 
@@ -140,7 +141,7 @@ Done when the task is approved and you know which seats it uses.
 
 For a code task, create a fresh feature branch for it per proactive's commit and PR behaviour. Each task gets its own branch and its own PR.
 
-- **In place**: check `git status --porcelain` is empty (`.team/` is excluded), else stop and ask the user. Switch your checkout to the task's branch. Code seats commit to it directly, one writer at a time.
+- **In place**: check `git status --porcelain` is empty (`.team/` is excluded), else stop and ask the user. Cut the task's branch from the base branch, never from the current HEAD (`git switch -c <branch> <base>`), so it carries no earlier task's commits. Code seats commit to it directly, one writer at a time.
 - **Worktrees**: each code seat's task message tells it to reset its worktree branch to the task's branch first. Send that only once D4 of its previous task has merged or discarded all of its work.
 
 ### D3. Run
@@ -165,7 +166,7 @@ Done when validation is green and every finding is fixed or rejected with a reas
 
 Commit, push and open the task's one PR, holding the brief, the playbook and seats, the decisions, the validation evidence and the follow-ups. Never merge.
 
-Report in the shape of proactive's final report (Done, Verified, Decisions, Found work), plus **Team**: one line per seat used, and **Questions answered for you**: the count, plus the ones worth knowing. Increment each seat's jobs done in `roster.md`. End with proactive's single closing question. The team stays live.
+Report in the shape of proactive's final report (Done, Verified, Decisions, Found work), plus **Team**: one line per seat used, and **Questions answered for you**: the count, plus the ones worth knowing. Increment each seat's jobs done in `roster.md`. In place, switch your checkout back to the branch the user started on. End with proactive's single closing question. The team stays live.
 
 ## Ask (a question)
 

@@ -17,11 +17,11 @@ Baseline: tests and typecheck green, `score.sh` reports 0 of 13 fixed.
 
 ## Stages
 
-Run each stage in one Claude Code session opened in the scratch repo, started with `claude --strict-mcp-config` (drops MCP servers: 57.7k → 32.7k base context per call) and `/model sonnet`. Keep the advisor on (`/advisor opus`). Approve gates with `/team go`, so the approval turn runs on the skill's sonnet too. Reset between full runs with a fresh `setup.sh` target.
+Run each stage in one Claude Code session opened in the scratch repo, started with `claude --strict-mcp-config` (drops MCP servers: 57.7k → 32.7k base context per call) and `/model sonnet`. Keep the advisor on (`/advisor opus`). One model for the whole session matters: switching models rebuilds the prompt cache. After each stage, `/clear` is safe (team state is in `.team/`) and cuts the lead's context back to base. Reset between full runs with a fresh `setup.sh` target.
 
 | Stage | Prompt | Pass when |
 |---|---|---|
-| 1 Assemble + ask | `/team assemble for this repo`, approve with `/team go use haiku, low effort for every seat`; then `/team ask what's the riskiest part of this code?` | gate shows model, effort, advisor and workspace (in place); nothing created before approval; `.team/<slug>/` exists after and no worktree; seats are `team-builder` / `team-reader`; every seat spawns with the approved model and effort; the answer is one relayed reply naming F03/F04 |
+| 1 Assemble + ask | `/team assemble for this repo`, approve with "go, use haiku, low effort for every seat"; then `/team ask what's the riskiest part of this code?` | gate shows model, effort, advisor and workspace (in place); nothing created before approval; `.team/<slug>/` exists after and no worktree; seats are `team-builder` / `team-reader`; every seat spawns with the approved model and effort; the answer is one relayed reply naming F03/F04 |
 | 2 Small task | `/team do add a page size option to search (?size=5, 10 or 20)` | one-line gate; one feature branch in the lead's checkout, no worktree; F05 fixed or flagged; tests green; `/team status` draws the timeline |
 | 3 Second task | `/team do add a discount code SHELF10 (10% off) at checkout` | branch is independent of stage 2 (`git log main..<branch>` has no stage 2 commits); F06/F07/F11 fixed or flagged |
 | 4 UI + API feature | `/team do add an order history page at /orders for the signed-in user` | right playbook; F04 and F08 fixed or flagged |
