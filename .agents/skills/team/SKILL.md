@@ -193,10 +193,10 @@ Done when validation is green and every finding is fixed or rejected with a reas
 1. Commit, push and open the task's one PR, holding the brief, the playbook and seats, the decisions, the validation evidence and the follow-ups. Never merge.
 2. In one command: increment `jobs done` in each used seat's `roster.md` row, check every spawned seat's agent id is there, and, in place, switch your checkout back to the branch the user started on.
 3. Write the report in the shape of proactive's final report (Done, Verified, Decisions, Found work), plus **Team**: one line per seat used, and **Questions answered for you**: the count, plus the ones worth knowing.
-4. Run `python3 <this skill's dir>/scripts/status.py .team/<slug>` and paste its output verbatim in a code block after the report. When it lists seats unused in the last 10 jobs, add one line offering to drop them.
+4. **Status view**: run `python3 <this skill's dir>/scripts/status.py .team/<slug>` and copy its output whole into a code block after the report: every line, bars included, exactly as printed. The user reads the chart itself. When it lists seats unused in the last 10 jobs, add one line offering to drop them.
 5. End with proactive's single closing question. The team stays live.
 
-Done when your final message holds the report, the status view's code block, and the closing question.
+Done when your final message holds the report, `status.py`'s output copied whole in a code block, and the closing question.
 
 ## Ask (a question)
 
