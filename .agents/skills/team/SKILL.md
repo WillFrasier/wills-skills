@@ -60,7 +60,6 @@ Proactive's stop conditions (production, destructive or irreversible actions, se
 | The user says | Mode |
 |---|---|
 | `/team <task>`, with no live team | **Assemble** a team for the task, then **dispatch** the task to it. One gate covers both. |
-| `--plan` or `--go` before the command | The run flag (see Autonomy and stops). Neither: show the plan, then build. |
 | `/team go [edits]` | Run the plan a `--plan` gate stopped at, applying any edits (a plain "go" works too). |
 | `/team assemble <goal or area>` | **Assemble** a standing team. Nothing runs yet. |
 | `--advisor` on assemble or `<task>` | Turn on opus advisor calls for the lead (see Models). Saved in `roster.md` as `advisor: on`, so later sessions keep it. |
@@ -72,11 +71,11 @@ Proactive's stop conditions (production, destructive or irreversible actions, se
 | `/team status [--all]` | Show the status view (D5) for the latest job, or the team's whole history with `--all`. |
 | `/team disband` | **Disband**: clean up everything. |
 
-**A team is live** when `.team/<slug>/roster.md` exists in this repo with `status: live`. `.team/` is git-excluded, so `git ls-files` never shows it: start every `/team` turn with `grep -l 'status: live' .team/*/roster.md 2>/dev/null` before choosing a mode. Agent ids recorded in an earlier session are dead: respawn each seat from its spec file on its next dispatch. When more than one team is live, ask which one, recommending the newest.
+**A team is live** when `.team/<slug>/roster.md` exists in this repo with `status: live`. `.team/` is git-excluded, so `git ls-files` never shows it: start every `/team` turn with `grep -l 'status: live' .team/*/roster.md 2>/dev/null` before choosing a mode. Agent ids recorded in an earlier session are dead, so those seats start fresh (D3). When more than one team is live, ask which one, recommending the newest.
 
 **Follow-ups.** Once `/team` has run in a session, the skill's `scripts/route.py` hook reads every plain message (not `/` commands). While a live team is **awake**, it tells you to handle the message as its lead. A team falls **asleep** after 30 minutes with no log line and no routed message (or the minutes on a `roster.md` line `idle timeout: <minutes>`). The hook then logs `asleep` once and stops routing. The roster stays live, so the next `/team` command wakes it. The hook ends at `/clear` or `/resume`; the next `/team` command registers it again.
 
-**One team per repo, grown per task.** A follow-up, related or not, goes to the live team, never to a second team: D1 picks the playbook for the new task and adds the seats it lacks. A role is reused; its memory is reused only when it helps (D3, resume or fresh). Seats the task doesn't use stay idle and cost nothing, and seats it reuses keep what they learned. Assemble a second team only for separate work the user names as such, and in worktree mode.
+**One team per repo, grown per task.** A follow-up, related or not, goes to the live team, never to a second team: D1 picks the playbook for the new task and adds the seats it lacks. A role is reused; its memory only when it helps (D3). Seats the task doesn't use stay idle and cost nothing. Assemble a second team only for separate work the user names as such, and in worktree mode.
 
 ## Assemble
 
@@ -167,12 +166,12 @@ For a code task, create a fresh feature branch for it per proactive's commit and
 
 ### D3. Run
 
-Send each seat the **task message** from `protocol.md`. For each seat, choose **resume or fresh**: a role is reused, its memory only when it helps.
+Send each seat the **task message** from `protocol.md`. For each seat, choose **resume or fresh**:
 
 - **Resume** (`SendMessage` to its agent id) when the seat's earlier jobs bear on this one: the same code, feature or line of work.
-- **Fresh** (spawn from its seat spec) when the earlier jobs are unrelated, when the job needs an unbiased view (an end user or critic judging work it watched being built), when the seat has done about 5 jobs since its last fresh start, or when it has no live id. Give a fresh seat a 3-line summary of any earlier work it needs.
+- **Fresh** (spawn from its seat spec) when the earlier jobs are unrelated, when the job needs an unbiased view (an end user or critic judging work it watched being built), when its `jobs done` reaches about 5, or when it has no live id. Give a fresh seat a 3-line summary of any earlier work it needs.
 
-To spawn, append the task message to the seat spec, passing the roster's `model` and `effort`, and write the new id into the seat's `roster.md` row in the same command as its `start` log line. Run every seat the gate showed; if you drop one, say why in the report. In the same command as each spawn or `SendMessage`, log the seat's `start`; log `done`, `question` or `blocked` when its report arrives. Log only through `scripts/log.py` (protocol.md, Log), which stamps the clock time. Run seats in parallel when the playbook allows; in place, a writer never runs beside another writer.
+To spawn, append the task message to the seat spec and pass the roster's `model` and `effort`. In the same command as each spawn or `SendMessage`, log the seat's `start` through `scripts/log.py` (protocol.md, Log); on a spawn, that command also writes the new id into the seat's `roster.md` row and sets its `jobs done` to 0. Log `done`, `question` or `blocked` when its report arrives. Run every seat the gate showed; if you drop one, say why in the report. Run seats in parallel when the playbook allows; in place, a writer never runs beside another writer.
 
 Work the **inbox** with the answer ladder in `protocol.md`. Log every answer that changes scope or a contract under Decisions, and tell every seat a contract change affects. Escalate to the user only on a proactive stop, batched into one message, with unblocked seats still working.
 
@@ -185,7 +184,6 @@ For tasks whose deliverable is a written finding, skip to D5 and report the synt
 1. In worktree mode, merge each seat's worktree branch into the task's feature branch, one workstream at a time. Resolve conflicts yourself, using `contracts.md` to decide who was right. In place, the seats' commits are already on it.
 2. Run lint, typecheck, build and tests, and fix what integration broke.
 3. Run the playbook's review gates. Send each finding to the seat that owns the file, or fix it yourself when the fix is small.
-
 4. With `advisor: on`, call the advisor before you ship a size L or risky task (see Models).
 
 Done when validation is green and every finding is fixed or rejected with a reason.
@@ -194,7 +192,7 @@ Done when validation is green and every finding is fixed or rejected with a reas
 
 Commit, push and open the task's one PR, holding the brief, the playbook and seats, the decisions, the validation evidence and the follow-ups. Never merge.
 
-Report in the shape of proactive's final report (Done, Verified, Decisions, Found work), plus **Team**: one line per seat used, and **Questions answered for you**: the count, plus the ones worth knowing. In one command, increment jobs done in each used seat's `roster.md` row and check every spawned seat's agent id is there; this is how the next session resumes the team. In place, switch your checkout back to the branch the user started on. Then show the **status view**: run `python3 <this skill's dir>/scripts/status.py .team/<slug>` and paste its output verbatim in a code block (the task's seat timeline, wall time and estimated cost). End with proactive's single closing question. The team stays live.
+Report in the shape of proactive's final report (Done, Verified, Decisions, Found work), plus **Team**: one line per seat used, and **Questions answered for you**: the count, plus the ones worth knowing. In one command, increment jobs done in each used seat's `roster.md` row and check every spawned seat's agent id is there; this is how the next session resumes the team. In place, switch your checkout back to the branch the user started on. Then show the **status view**: run `python3 <this skill's dir>/scripts/status.py .team/<slug>` and paste its output verbatim in a code block (the task's seat timeline, wall time and estimated cost). When it lists seats unused in the last 10 jobs, add one line offering to drop them. End with proactive's single closing question. The team stays live.
 
 ## Ask (a question)
 
@@ -206,7 +204,7 @@ Done when the user has one answer that carries every consulted seat's view.
 
 ## Reshape
 
-`add`, `drop` and `swap` change the roster. The status view lists seats unused in the last 10 jobs; when it does, close the report by offering to drop them in one line. Dropping a seat removes its roster row and spec, and a later task re-adds it from the persona if needed. An added seat, or one moved up a tier, gets a gate row first. Model and effort are fixed when a seat spawns, so changing either for a spawned seat means respawning it from its spec with the new values, which drops its context. Before a dropped seat's worktree (if any) is removed, its unmerged work is merged or the user agrees to discard it. Update `roster.md` and the seat specs.
+`add`, `drop` and `swap` change the roster; an added or up-tiered seat gets a gate row (Autonomy and stops). Dropping a seat removes its roster row and spec; a later task re-adds it from the persona if needed. Before a dropped seat's worktree (if any) is removed, its unmerged work is merged or the user agrees to discard it. Update `roster.md` and the seat specs.
 
 ## Disband
 
