@@ -115,6 +115,7 @@ Each skill follows the same shape:
 |---|---|---|---|
 | [Shelf](test/apps/ts/README.md) (`test/apps/ts`) | `/team` and `proactive` on code: gates, questions to the user, seats, autonomy, stops, planted flaws fixed | `run-stage.sh <1-9>` | `score.sh`, `report.py`; history in `results.md` |
 | [PawBox](test/apps/pawbox/README.md) (`test/apps/pawbox`) | answer quality on analysis: team vs solo vs self-critique on a business case | `run.sh solo\|selfcritique\|proposal` | blind grade against `answer-key/key.md`; history in `results.md` |
+| [Checkout A/B](test/apps/checkout-ab/README.md) (`test/apps/checkout-ab`) | data-science quality: a buggy A/B readout, team vs solo | `run.sh solo\|team` | blind grade against `answer-key/key.md`; history in `results.md` |
 
 A live run loads the installed skill, not the repo copy, so install the branch first (`scripts/install.sh <skill>`) and reinstall from `main` afterwards. Runs cost real money (about $0.10–1 per Shelf stage).
 
