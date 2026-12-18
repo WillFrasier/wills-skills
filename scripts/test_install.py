@@ -63,6 +63,10 @@ with tempfile.TemporaryDirectory() as d:
     added.write_text("mine\n")
 
     out = install(REPO, env, "team", "copy-writer")
+    for name in ("team", "proactive", "copy-writer"):
+        link = home / ".claude/skills" / name
+        check(link.is_symlink() and (link / "SKILL.md").exists(), f"{name} linked into the Claude skills dir")
+    check((home / ".claude/agents/team-end-user.md").is_symlink(), "team-end-user agent linked")
     override = home / ".agents/proactive/config.md"
     shipped = REPO / ".agents/skills/proactive/references/app-context.md"
     check(override.exists() and "MY RULE" in override.read_text(), "edited app-context.md moved to ~/.agents/proactive/config.md")

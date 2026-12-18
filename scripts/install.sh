@@ -180,6 +180,22 @@ install_skill() {
 
   if [ "$DRY_RUN" -eq 1 ]; then rm "$new_manifest"; else mv "$new_manifest" "$old_manifest"; fi
 
+  # Expose the skill to Claude Code.
+  local link="$CLAUDE_SKILLS_DIR/$name" target="../../.agents/skills/$name"
+  [ "$AGENTS_SKILLS_DIR" = "$HOME/.agents/skills" ] || target="$dest"
+  if [ -L "$link" ]; then
+    local current; current="$(readlink "$link")"
+    if [ "$current" != "$target" ] && [ "$current" != "$dest" ]; then
+      echo "!! $name: $link already points to $current, leaving it" >&2
+    fi
+  elif [ -e "$link" ]; then
+    echo "!! $name: $link exists and is not a symlink, leaving it" >&2
+  else
+    run mkdir -p "$CLAUDE_SKILLS_DIR"
+    run ln -s "$target" "$link"
+    echo "    linked $link -> $target"
+  fi
+
   # Expose the skill's sub-agent definitions, if any, as user-level agents.
   local agent_src agent_file agent_link
   for agent_src in "$src"/agents/*.md; do
