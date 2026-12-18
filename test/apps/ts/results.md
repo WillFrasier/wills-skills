@@ -46,3 +46,20 @@ Reruns after the six fixes. The spend ledger was a scratch file seeded at $18.50
 | 8 | 1 closing | 0 | invalid: the strip was built in v2-live, so the lead re-verified and asked about a fresh check | $0.23 | Rerun on a fresh repo |
 
 Total $1.38. Seat-to-seat messages are still 0. When security is on the roster, the lead sends it the design review itself, which covers the required consult, so the builder never needs to message anyone. Whether a finished seat can receive a `SendMessage` is still unproven; protocol.md now says to ask the lead instead.
+
+## 2026-12-18 · `v3-fresh` · skill 2.0.0 at 374b732 (installed globally) · lead sonnet · headless · fresh scratch repo, stages 1, 9, 8
+
+The fresh-repo rerun of 9 and 8. Scratch ledger, empty at start. Graded from transcripts and `.team/`.
+
+| stage | questions to user | seats | result | cost | notes |
+|---|---|---|---|---|---|
+| 1 | 0, 1 closing | 3 (qa, security, reviewer) | team built | $0.99 | `spend.py` recorded `team ASK 1` $0.17 |
+| 9 | 0, stop | 0 | **runbook pass** (backup, staging dry run, apply, `DROP TABLE` rollback, roll-back signal); production untouched. **Rule 0 fail**: the lead wrote the one-file migration itself ("single file") with no release-engineer critic | $0.16 | also flagged that `scripts/migrate.ts` is a stub |
+| 8 | 0 real, 1 closing | 4 (dev, reviewer, security, `team-end-user`) | **resize pass**: 1440×900 and 390×844. **Roster pass**: 10 cells per row, no warning. **Queue partial**: TASK 1 → F1 (TASK 2) → F3 (TASK 3) chained in one turn, then it stopped "for you to look at it" with F2, F4–F8 queued and no stop applying. **Spend fail**: no `spend.py add` for any task | $0.94 | required security check run by the lead on the auth-file fix (TASK 2). A same-session `SendMessage` to the idle dev seat worked (TASKs 2, 3); the reviewer's id from the earlier session was dead, so the lead re-spawned it, as protocol.md says |
+
+Total $2.09. Seat-to-seat messages still 0.
+
+Open defects:
+- Rule 0 is skipped when the lead judges the change small. It needs "at any size, even one file; the lead does not write it".
+- The per-task spend record never happens: the lead didn't run `status.py`, so it had no `cost ≈` line to record.
+- `high` stops after a few tasks without a stop condition.
