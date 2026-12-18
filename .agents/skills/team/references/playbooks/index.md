@@ -48,7 +48,7 @@ Each seat in a playbook's Seats table has a default **tier**. The tier maps to t
 | **standard** | `sonnet` | `medium` | builders and most specialists: developers, QA, UX, PM, researchers, designers |
 | **light** | `haiku` | `low` | search and lookups (the researcher as scout), and mechanical work against a proven recipe (sweep workers) |
 
-Opus is the **advisor**, not a seat model, and is off unless the user passes `--advisor`; even then only the lead calls it (SKILL.md, Models). Seats decide what they can, consult experts, and ask the lead mid-run (protocol.md, Answer ladder). Use `opus`, `fable` or `max` for a seat only when the user asks for them or edits this table.
+Seats decide what they can, consult experts, and ask the lead mid-run (protocol.md, Answer ladder). Use `opus`, `fable` or `max` for a seat only when the user asks for them or edits this table.
 
 **Override signals.** Start from the default. Move a seat **up** one tier, or raise only its effort one step, for each signal that applies to its slice:
 

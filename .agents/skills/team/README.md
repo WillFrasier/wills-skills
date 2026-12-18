@@ -14,14 +14,14 @@ Team mode: the agent becomes a **lead** who assembles a standing team of sub-age
 | `/team add\|drop\|swap …` | Reshapes the roster. |
 | `/team disband` | Cleans up the team folder and any worktrees; keeps feature branches. |
 
-Flags, before the command: `--plan` (show the full gate and wait), `--go` (one-line gate, no wait), `--autonomy low|med|high`, `--worktree` (code seats get their own worktrees), `--advisor` (the lead may call an opus advisor).
+Flags, before the command: `--plan` (show the full gate and wait), `--go` (one-line gate, no wait), `--autonomy low|med|high`, `--worktree` (code seats get their own worktrees).
 
 Once a team is live, plain messages in the session go to it as follow-ups.
 
 ## How it works
 
 - **Playbooks by job shape** decide who works and how they talk: research, decision, proposal, design exploration, investigation, audit, sweep, feature squad, builder + critic, solo. Migrations, deploys and production config always get a release-engineer critic. See [`references/playbooks/index.md`](references/playbooks/index.md).
-- **Seats** run on sonnet or haiku by tier; opus is only the optional advisor. Seats spawn as `team-builder`, `team-reader` or `team-end-user` (browser only), installed into `~/.claude/agents/`.
+- **Seats** run on sonnet or haiku by tier; opus only when you ask for it. Seats spawn as `team-builder`, `team-reader` or `team-end-user` (browser only), installed into `~/.claude/agents/`.
 - **Seats decide what the lead would**, consult expert seats directly (required for auth, money, personal data, migrations and shared contracts when the expert is on the roster), and ask the lead mid-run. Only the lead talks to you.
 - **At `high` autonomy**, found work goes to `backlog.md` and becomes the next task automatically, each with its own PR, until the queue is empty, a stop applies, or the day's spend cap is reached. Each task's cost is recorded in proactive's spend ledger.
 

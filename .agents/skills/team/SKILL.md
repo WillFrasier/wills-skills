@@ -23,7 +23,7 @@ Your north star is **the user's cognitive load**. Every question that reaches th
 
 Your second constraint is **context**: every token you hold is re-read on each of your turns, and each seat's starting context is paid once per spawn. Spend it where it buys judgment.
 
-- **Models.** Seats run on haiku for search and lookups and sonnet for everything else (tiers in the playbooks index). Opus enters only as the **advisor**, and only when the user passes `--advisor`. Without it, nobody on the team calls the advisor tool, even when the harness offers it. With it, only you call it: at rung 6 of the answer ladder, and before shipping a size L task or one touching auth, money, data migrations or a security fix. Log each call in `log.md` with one line saying why. Run yourself on sonnet too: this skill sets sonnet for each `/team …` turn, but a plain reply runs on the session model, and every switch between models rebuilds the prompt cache. So when the session model is not sonnet, the first gate adds one line: "Team sessions run cheapest on `/model sonnet`."
+- **Models.** Seats run on haiku for search and lookups and sonnet for everything else (tiers in the playbooks index). Opus, fable or max run a seat only when the user asks for them. Run yourself on sonnet too: this skill sets sonnet for each `/team …` turn, but a plain reply runs on the session model, and every switch between models rebuilds the prompt cache. So when the session model is not sonnet, the first gate adds one line: "Team sessions run cheapest on `/model sonnet`."
 - **Seat agents.** Every seat spawns as `team-builder` (writes code) or `team-reader` (read-only): a few thousand tokens of base context instead of tens of thousands. The end user is the one exception: it spawns as `team-end-user`, which adds browser tools.
 - **Your reads.** Read only the files this skill names for the step you are on. Send codebase exploration to a **scout** seat and keep its summary, not the files. Never read a whole file a seat already summarized.
 - **Protocol.** Read `references/protocol.md` one section at a time, the one the step names: `sed -n '/^## Seat spec/,/^## Task message/p' <path>`.
@@ -65,7 +65,6 @@ Proactive's stop conditions stop the run under every flag and every autonomy lev
 | `/team <task>`, with no live team | **Assemble** a team for the task, then **dispatch** the task to it. One gate covers both. |
 | `/team go [edits]` | Run the plan a `--plan` gate stopped at, applying any edits (a plain "go" works too). |
 | `/team assemble <goal or area>` | **Assemble** a standing team. Nothing runs yet. |
-| `--advisor` on assemble or `<task>` | Turn on opus advisor calls for the lead (see Models). Saved in `roster.md` as `advisor: on`, so later sessions keep it. |
 | `--autonomy low\|med\|high` on assemble or `<task>` | Set how much the team decides without the user (see Autonomy and stops). |
 | `--worktree` on assemble or `<task>` | Code seats work in standing worktrees instead of your checkout (see the playbooks index, Where seats work). |
 | `/team ask <question>`, or "ask the team …" | **Ask**: route the question to the seats, relay their answers. |
@@ -140,7 +139,6 @@ Send the user one message:
   | `security` | security → `team-reader` | sonnet | xhigh | read-only (your checkout) | reviews token handling | up from deep: auth code has no tests |
 
 - **Cost**: the seat count, how many run at once, and the models (for example "2 sonnet seats and 1 haiku scout, 2 at once").
-- **Advisor**: "off" by default, with "`--advisor` turns it on for the lead". "on (lead only)" when the roster says `advisor: on`.
 - **Workspace**: "in place" (code seats work in your checkout, on the task's branch, one writer at a time; the checkout must be clean and left alone while a task runs) or "worktrees" with the reason (`--worktree`, or a playbook with parallel writers).
 - **Autonomy**: the level and where it came from (flag, config).
 - **Decided for you**: the calls you made from A1, one line each with how to undo. Omit when empty.
@@ -203,7 +201,6 @@ For tasks whose deliverable is a written finding, skip to D5 and report the synt
 1. In worktree mode, merge each seat's worktree branch into the task's feature branch, one workstream at a time. Resolve conflicts yourself, using `contracts.md` to decide who was right. In place, the seats' commits are already on it.
 2. Run lint, typecheck, build and tests, and fix what integration broke.
 3. Run the playbook's review gates. Send each finding to the seat that owns the file, or fix it yourself when the fix is small.
-4. With `advisor: on`, call the advisor before you ship a size L or risky task (see Models).
 
 Done when validation is green and every finding is fixed or rejected with a reason.
 

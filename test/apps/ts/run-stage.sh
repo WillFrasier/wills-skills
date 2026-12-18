@@ -8,7 +8,6 @@
 #   report.py prints "Skills loaded from" so every run shows which copy it used.
 #   Stage 1 creates a fresh scratch repo (default ~/scratch/shelf-<timestamp>); later stages need --dir.
 #   Each stage is a new session (team state lives in .team/), started with --strict-mcp-config.
-#   The advisor comes from your settings (advisorModel).
 # Writes runs/<timestamp>-stage<N>-<label>/ next to this script (gitignored): each turn's JSON,
 # the lead and seat transcripts, .team/, git state and summary.md. Compare runs with report.py.
 set -euo pipefail

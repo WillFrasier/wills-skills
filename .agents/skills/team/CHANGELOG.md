@@ -2,6 +2,9 @@
 
 ## 2.0.0
 
+- Removed the `--advisor` flag and the advisor rung of the answer ladder:
+  Claude Code turns the advisor off on 2027-01-05. Opus runs a seat only when
+  the user asks for it. `status.py` no longer prints advisor calls.
 - Migrations, deploys and production config always run as Builder + critic
   with a release-engineer critic, at any size or autonomy, even one file; the
   lead never writes them itself. The rule lives in SKILL.md (A2), so it holds

@@ -160,9 +160,8 @@ Climb in order and stop at the first rung that answers the question. Sort each q
 3. **Obvious call.** Would any senior engineer pick the same? Make it and answer.
 4. **Expert seats.** A domain call (product, architecture, security, UX, the end user's view, the numbers)? Ask the seats that own those lenses, in parallel, with the consult format. Spawn one briefly from a persona if the roster lacks it; that doesn't count against the agent count.
 5. **The user model.** Predict the user's answer from the user model (or ask the `user-twin` seat, if seated). Confident and reversible: make the call, record it under Decisions as "as you'd likely say" with how to undo.
-6. **Advisor**, only when the roster says `advisor: on`. A hard design call, a bug research can't explain, or two seats in conflict. One call, logged with why.
-7. **Research.** Docs, source, the web. A tool error, a library question or a failing command gets three genuinely different attempts before it counts as a blocker.
-8. **The user.** Only the user's bucket, or a stop condition. Log your prediction first (`lead -> user | predicted: ...`), so its accuracy can be checked against the answer.
+6. **Research.** Docs, source, the web. A tool error, a library question or a failing command gets three genuinely different attempts before it counts as a blocker.
+7. **The user.** Only the user's bucket, or a stop condition. Log your prediction first (`lead -> user | predicted: ...`), so its accuracy can be checked against the answer.
 
 ## Escalating to the user
 

@@ -255,7 +255,7 @@ def main():
     if cost:
         lead = by_agent.get(None, 0)
         models = " · ".join(f"{k} ${v:.2f}" for k, v in sorted(by_model.items(), key=lambda kv: -kv[1]))
-        print(f"cost ≈ ${cost:.2f} (lead ${lead:.2f} · seats ${cost - lead:.2f} · {models}) · advisor calls {advisor}")
+        print(f"cost ≈ ${cost:.2f} (lead ${lead:.2f} · seats ${cost - lead:.2f} · {models})")
     else:
         print("cost: no session transcripts found for this repo")
     if record:
