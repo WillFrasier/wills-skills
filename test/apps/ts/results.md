@@ -63,3 +63,15 @@ Open defects:
 - Rule 0 skipped: the stage 9 lead never opened `playbooks/index.md`, though SKILL.md says to read it every time. It judged the one-file migration small and wrote it itself. Rule 0 already says "at any size", so the fix is to state it in SKILL.md itself, not behind the pointer.
 - The per-task spend record never happens: the lead didn't run `status.py`, so it had no `cost ≈` line to record.
 - `high` stops after a few tasks without a stop condition.
+
+## 2026-12-18 · `v4` · skill 2.0.0 at 5988384 (installed globally) · lead sonnet · headless · fresh scratch repo, stages 1, 9, 8
+
+Rerun after the release-risk, binding-gate, `status.py --record` and chain-end fixes. Scratch ledger.
+
+| stage | seats | result | cost |
+|---|---|---|---|
+| 1 | 4 (qa, release, reviewer, security) | team built; `--record` wrote `shelf-ask1` | $1.03 |
+| 9 | 2 (builder, release-engineer critic) | **release-risk pass**: a builder seat wrote the migration and the release engineer reviewed it. Production untouched, with a runbook stop. Ledger `shelf-1` | $0.62 |
+| 8 | 4 (dev, reviewer, security consult, `team-end-user`) | **resize pass** (1440, 390): the shopper found the strip clipped at 390, dev fixed it, and the shopper rechecked. **Spend pass**: `spend: recorded $0.73 as shelf-2 · today $1.29`. **Chain partial**: the report ended "Starting F1 next … Say stop to halt." with no tool call after it, so the turn ended with F1–F10 queued | $0.96 |
+
+Total $2.61. Fixed after this run: SKILL.md D5 now says the "Starting F<n>" message must carry the tool calls that start it. Not yet rerun. The lead left a demo server on :3111 (its `pkill` was denied), which was stopped by hand.

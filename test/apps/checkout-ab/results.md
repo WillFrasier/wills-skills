@@ -25,3 +25,13 @@ All six said don't ship and gave the correct primary estimate (+0.31pp, CI cross
 Only the run with a separate reviewer seat earned full marks on all three.
 
 Defect in the team skill: in run 122127, `/team go` approved three seats, and the lead then did the work alone ("the data was small"). An approved gate should bind. Small sample (n=3 per arm). Verdict and estimate are at ceiling, so they don't separate the arms.
+
+## 2026-12-18 · team arm rerun · skill 2.0.0 at 5988384 · sonnet · headless, seed 7
+
+After the "approved gate binds" fix. Graded blind by one sonnet grader.
+
+| arm | run | score /12 | seats | cost | missed |
+|---|---|---|---|---|---|
+| team | 125002 | 11.5 | 2 (audit, independent recompute), 0 advisor calls | $1.43 | T4 half (no corrected p) |
+
+The gate bound: both planned seats ran. The run made no advisor calls, so its result does not depend on the advisor, which Claude Code turns off on 2027-01-05. The earlier 12.0 run (122131) made one advisor call.
