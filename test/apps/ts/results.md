@@ -60,6 +60,6 @@ The fresh-repo rerun of 9 and 8. Scratch ledger, empty at start. Graded from tra
 Total $2.09. Seat-to-seat messages still 0.
 
 Open defects:
-- Rule 0 is skipped when the lead judges the change small. It needs "at any size, even one file; the lead does not write it".
+- Rule 0 skipped: the stage 9 lead never opened `playbooks/index.md`, though SKILL.md says to read it every time. It judged the one-file migration small and wrote it itself. Rule 0 already says "at any size", so the fix is to state it in SKILL.md itself, not behind the pointer.
 - The per-task spend record never happens: the lead didn't run `status.py`, so it had no `cost ≈` line to record.
 - `high` stops after a few tasks without a stop condition.
