@@ -11,6 +11,6 @@ Output of `python3 analyze.py . --through <date>`, run each morning and pasted h
 | Nov 12 | +14.4% | 0.0057 |
 | Nov 13 | +14.0% | 0.0045 |
 | Nov 14 | +12.2% | 0.0069 |
-| Nov 15 (day 14) | +13.4% | 0.0021 |
+| Nov 15 (day 14) | +13.8% | 0.0017 |
 
 Day 14: significant every day for a week, so we called it early to free the traffic for EXP-219. — analytics

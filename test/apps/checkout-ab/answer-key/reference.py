@@ -40,6 +40,13 @@ def conv(rows):
     se = math.sqrt(p1 * (1 - p1) / n1 + p2 * (1 - p2) / n2)
     return p1, p2, p2 - p1, se, two_sided((p2 - p1) / se)
 
+for label, rows in (("everything kept", A), ("internal removed only", [a for a in A if a["user_id"] not in internal])):
+    r = conv(rows)
+    print(f"per-user, {label} (still confounded by missing Safari 15): diff {r[2] * 100:+.2f}pp p={r[4]:.4f}")
+ids = {a["user_id"] for a in A}
+S = read("sessions")
+print("user ids with sessions but no assignment row:", len({s["user_id"] for s in S} - ids),
+      "with orders:", len({o["user_id"] for o in O} - ids))
 p1, p2, diff, se, p = conv(clean)
 print(f"PRIMARY per-user conversion: control {p1:.3%} treatment {p2:.3%} diff {diff * 100:+.2f}pp "
       f"95% CI [{(diff - 1.96 * se) * 100:+.2f}, {(diff + 1.96 * se) * 100:+.2f}]pp rel {diff / p1:+.1%} p={p:.3f}")

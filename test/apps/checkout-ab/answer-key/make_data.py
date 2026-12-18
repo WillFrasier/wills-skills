@@ -56,7 +56,7 @@ def add_user(uid, variant, browser, platform, is_new, email, day, n_sess, n_orde
         s, t = rng.choice(my)
         oid += 1
         orders.append(dict(order_id=oid, user_id=uid, session_id=s,
-                           placed_at=(t + timedelta(minutes=rng.randrange(2, 40))).isoformat(),
+                           placed_at=min(t + timedelta(minutes=rng.randrange(2, 40)), START + timedelta(days=14, seconds=-1)).isoformat(),
                            amount=f"{amount_fn():.2f}"))
 
 arng = random.Random(SEED * 1000 + ARNG)
