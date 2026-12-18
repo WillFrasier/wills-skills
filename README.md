@@ -71,7 +71,7 @@ These live outside the skill folders, so updates never touch them:
 
 | File | What it holds |
 |---|---|
-| `~/.agents/proactive/config.md` | Your overrides for every project: autonomy level, stop conditions, commit and PR behaviour. Copy any `##` section of `proactive/references/app-context.md` here and edit it; it replaces that section. |
+| `~/.agents/proactive/config.md` | Your overrides for every project: autonomy level, stop conditions, commit and PR behaviour. Copy any `##` section of `proactive/references/app-context.md` here and edit it; it replaces that section, except `## Stop conditions`, which only adds stops to the shipped ones. |
 | `<repo>/.agents/proactive/config.md` | The same, for one repo. Wins over the global file. |
 | `~/.agents/user-model.md` | How you decide, so the team can predict your answers. Template: `proactive/references/user-model-template.md`. |
 | `<repo>/.agents/local/user-model.md` | The same for one repo. `.agents/local/` is kept out of git (`.git/info/exclude`). |

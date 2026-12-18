@@ -8,7 +8,8 @@
 >
 > An override file uses the same `##` section headings as this one. Each
 > section it contains replaces that whole section here; the repo file wins over
-> the global one. Read this file, then the global override, then the repo
+> the global one. Stop conditions are the exception: they are a floor, so an
+> override's `## Stop conditions` adds stops to the ones here and removes none. Read this file, then the global override, then the repo
 > override. A user's explicit request in the conversation overrides all of them
 > (for example, "merge it when it's green").
 
@@ -17,8 +18,11 @@
 Level: med
 
 The level is set here, in an override file, or per run (`--autonomy low|med|high`
-on skills that take it). Hard stops (every stop condition below except Judgment)
-apply at every level.
+on skills that take it). To change it, override only this section.
+
+## Autonomy levels
+
+Hard stops (every stop condition below except Judgment) apply at every level.
 
 | Level | Calls you make yourself | Spend approved in advance | Found work |
 |---|---|---|---|

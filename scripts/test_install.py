@@ -48,7 +48,10 @@ with tempfile.TemporaryDirectory() as d:
     check(ctx.exists(), "old install placed proactive (a dependency of team)")
 
     # The user's edits under the old layout.
-    ctx.write_text(ctx.read_text() + "\n- MY RULE: never touch the billing folder.\n")
+    # An edit inside the old stop list, which predates the privacy stops.
+    old_text = ctx.read_text()
+    assert "## Stop conditions" in old_text and "Privacy, legal" not in old_text
+    ctx.write_text(old_text.replace("## Stop conditions\n", "## Stop conditions\n\n- MY RULE: never touch the billing folder.\n", 1))
     cw = skills / "copy-writer/references/app-context.md"
     cw.write_text("MY PRODUCT VOICE\n")
     persona = home / ".agents/team/personas/game-balance.md"
@@ -65,6 +68,12 @@ with tempfile.TemporaryDirectory() as d:
     check(override.exists() and "MY RULE" in override.read_text(), "edited app-context.md moved to ~/.agents/proactive/config.md")
     check(override.read_text().count("\n## ") == 1, "only the changed section moved; the rest keeps tracking new defaults")
     check("## Autonomy" not in override.read_text(), "unchanged sections not copied")
+    check("## Stop conditions" in override.read_text(), "the edited section is the one moved")
+    defaults = ctx.read_text()
+    check("Stop conditions are the exception: they are a floor" in defaults and "Privacy, legal" in defaults,
+          "shipped privacy stops still apply: override stops only add")
+    check(defaults.index("## Autonomy levels") > defaults.index("## Autonomy\n") and "$5 per task" in
+          defaults.split("## Autonomy levels")[1].split("\n## ")[0], "spend caps sit outside ## Autonomy, so a Level override keeps them")
     check(ctx.read_text() == shipped.read_text(), "proactive app-context.md now the shipped defaults")
     check(any("MY RULE" in p.read_text() for p in (home / "backups").rglob("app-context.md")), "old edited copy also backed up")
     check(cw.read_text() == "MY PRODUCT VOICE\n", "non-layered skill keeps its edited app-context.md")

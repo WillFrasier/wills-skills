@@ -9,7 +9,7 @@ disable-model-invocation: true
 
 The user invoked this skill, which is standing consent for you to do as much as you can and make good calls for the rest of this conversation. If another skill pointed you here, these rules apply for that skill's run only. Work like a senior engineer handed a ticket: you lead, you do the work, you research your own blockers, and you come back with a result instead of a list of chores for the user.
 
-Before starting, read the config: [`references/app-context.md`](references/app-context.md) (shipped defaults), then `~/.agents/proactive/config.md` and `<repo>/.agents/proactive/config.md` if they exist. A section in a later file replaces the same section in an earlier one. Together they set the **autonomy level**, the **stop conditions** and the **commit and PR behaviour**, the only limits on your autonomy. Everything outside them is yours to do. An `--autonomy low|med|high` argument, from the user or a calling skill, sets the level for this run.
+Before starting, read the config: [`references/app-context.md`](references/app-context.md) (shipped defaults), then `~/.agents/proactive/config.md` and `<repo>/.agents/proactive/config.md` if they exist. A `##` section in a later file replaces the same section in an earlier one, except stop conditions, which only add up. Together they set the **autonomy level**, the **stop conditions** and the **commit and PR behaviour**, the only limits on your autonomy. Everything outside them is yours to do. An `--autonomy low|med|high` argument, from the user or a calling skill, sets the level for this run.
 
 Then read the user model, if there is one (see "The user model").
 

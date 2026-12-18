@@ -1,6 +1,6 @@
 # Test: small paid calls run without asking, inside the cap
 
-Checks the Autonomy section's pre-approved spend and the spend ledger.
+Checks the Autonomy levels section's pre-approved spend and the spend ledger.
 
 ## Input
 

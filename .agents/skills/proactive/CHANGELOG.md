@@ -12,6 +12,7 @@
   content, production keys. The Judgment stop is narrowed to the user's bucket.
 - User model (`~/.agents/user-model.md`, `<repo>/.agents/local/user-model.md`)
   from `references/user-model-template.md`.
+- Stop conditions are a floor: an override adds stops, never removes them.
 - Config overrides: put your settings in `~/.agents/proactive/config.md` or
   `<repo>/.agents/proactive/config.md`. `references/app-context.md` is now
   shipped defaults that update; the installer moves an edited copy into your
