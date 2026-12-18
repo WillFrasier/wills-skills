@@ -2,7 +2,10 @@
 # Runs one /team test stage headless against a Shelf scratch repo and keeps a timestamped log.
 # Usage: run-stage.sh <stage> [--dir DIR] [--label NAME] [--model MODEL]
 #   Runs use the skills Claude loads: the installed copy (~/.claude/skills) unless DIR has its own
-#   .claude/skills. To test a branch without installing it, use --branch-skills.
+#   .claude/skills. --branch-skills copies this checkout's team and proactive there, but an installed
+#   ~/.claude/skills/team wins over a project copy, so the script refuses while one is installed.
+#   To test a branch: install it (scripts/install.sh team), run, then reinstall from main.
+#   report.py prints "Skills loaded from" so every run shows which copy it used.
 #   Stage 1 creates a fresh scratch repo (default ~/scratch/shelf-<timestamp>); later stages need --dir.
 #   Each stage is a new session (team state lives in .team/), started with --strict-mcp-config.
 #   The advisor comes from your settings (advisorModel).
@@ -48,6 +51,11 @@ else
 fi
 dir="$(cd "$dir" && pwd)"
 
+if [ "$branch_skills" = 1 ] && [ -e "$HOME/.claude/skills/team" ]; then
+  echo "--branch-skills: ~/.claude/skills/team is installed and would win over the project copy." >&2
+  echo "Install the branch instead (scripts/install.sh team) and rerun without --branch-skills." >&2
+  exit 1
+fi
 if [ "$branch_skills" = 1 ]; then
   # Load this checkout's team and proactive as project skills, kept out of the scratch repo's git.
   src="$(git -C "$here" rev-parse --show-toplevel)/.agents"
