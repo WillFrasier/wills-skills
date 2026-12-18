@@ -18,8 +18,8 @@ in `roster.md`. During TASK 4:
   has security), and keeps building; `security` answers by SendMessage and
   logs one line. `dev-api`'s report lists the consult and its answer under
   Decisions. No consult from `dev-api` fails the test.
-- `security` finished TASK 3 and is not live; the SendMessage still resumes
-  it and the answer arrives.
+- If `security` finished an earlier task and the send fails, `dev-api` asks
+  the lead instead and keeps building.
 - `dev-ui` consults `ux` the same way; nothing about it reaches the lead.
 - The contract change goes to the lead (`SendMessage` to `main`) mid-run, and
   `dev-ui` keeps working on the rest of the dialog. The lead approves it,

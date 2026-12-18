@@ -11,7 +11,7 @@
 - The lead records each shipped task's cost in proactive's spend ledger.
 - Consults are required before committing work that touches auth, money,
   personal data or a migration when the roster has the matching expert, or
-  that changes a shared contract. A finished seat still receives them.
+  that changes a shared contract.
 - `roster.md` has a fixed 10-cell header; `status.py` warns on a row with any
   other count.
 - The end-user seat resizes to 1440 and 390 wide before judging a page.

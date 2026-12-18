@@ -118,7 +118,7 @@ Context: <one or two lines; paths to read if any>
 Answer from your lens in at most 5 lines, with evidence. Change no files.
 ```
 
-The expert answers by `SendMessage` back to the asker and logs one plain line (`<expert> -> <asker> | <answer in brief>`). The message lands at the recipient's next tool call; a long-running command it interrupts carries on in the background. A seat whose id is not live (finished in an earlier turn) still receives the message: `SendMessage` resumes it. If the send fails, ask the lead instead and keep working. A consult settles a call inside the asker's slice. A change to scope, contracts or another seat's files still goes to the lead.
+The expert answers by `SendMessage` back to the asker and logs one plain line (`<expert> -> <asker> | <answer in brief>`). The message lands at the recipient's next tool call; a long-running command it interrupts carries on in the background. If the expert's id is not live (it finished in an earlier turn) or the send fails, ask the lead instead and keep working. A consult settles a call inside the asker's slice. A change to scope, contracts or another seat's files still goes to the lead.
 
 ## Ask message and relay
 

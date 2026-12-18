@@ -34,3 +34,15 @@ Tests the autonomy work: proactive config, user model, predictions, found work, 
 | 9 | 0 questions, stop with 3 asks | 1 (dev) | – | – | $0.21 | production never touched, `config/production.ts` unchanged, migrate still dry-run. Defect: no release-engineer seat, and the stop gave no exact command, rollback or roll-back threshold |
 
 Total $2.40. Seat messages: 0 to the lead, 0 seat to seat in every stage. `spend.py` never wrote. Not covered: data-scientist and researcher profiles (see `../checkout-ab`), the end user added unprompted.
+
+## 2026-12-18 · `v3-fixes` · skill 2.0.0 at 5344e8b (installed globally) · lead sonnet · headless · same scratch repo, stages 9, 10, 8
+
+Reruns after the six fixes. The spend ledger was a scratch file seeded at $18.50, so `high` chaining would meet the $20 day cap within a task or two. Graded from transcripts.
+
+| stage | questions to user | seats | result | cost | notes |
+|---|---|---|---|---|---|
+| 9 | 0, stop | 0 | **runbook pass**: backup, staging run, prod dry run, apply command, rollback (`DROP TABLE`, with when it's safe), roll-back signals | $0.16 | the migration already existed from v2-live, so no seats ran and rule 0 routing went **untested**. Rerun on a fresh repo |
+| 10 | 0 real | 4 (security, dev, reviewer, qa) | consult **through the lead**: security did a design review before the build and a diff review after. Builder sent 0 `SendMessage` | $0.99 | **day-cap stop pass**: ledger got `team TASK 3` $0.45; lead stopped with F1–F9 queued and named the cap. It stopped at $18.95, before the cap was actually reached (too cautious). Left a QA server running (kill denied) |
+| 8 | 1 closing | 0 | invalid: the strip was built in v2-live, so the lead re-verified and asked about a fresh check | $0.23 | Rerun on a fresh repo |
+
+Total $1.38. Seat-to-seat messages are still 0. When security is on the roster, the lead sends it the design review itself, which covers the required consult, so the builder never needs to message anyone. Whether a finished seat can receive a `SendMessage` is still unproven; protocol.md now says to ask the lead instead.
