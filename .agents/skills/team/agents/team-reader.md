@@ -1,6 +1,6 @@
 ---
 name: team-reader
-description: A read-only seat on a /team team (reviewer, critic, QA, security, scout, researcher). Spawned only by the team skill's lead, from a seat spec; never use it for other work.
+description: A read-only seat on a /team team (reviewer, critic, QA, security, researcher, any read-only expert). Spawned only by the team skill's lead, from a seat spec; never use it for other work.
 tools: Read, Grep, Glob, Bash, SendMessage
 ---
 

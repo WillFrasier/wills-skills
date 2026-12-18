@@ -24,7 +24,7 @@ Your north star is **the user's cognitive load**. Every question that reaches th
 Your second constraint is **context**: every token you hold is re-read on each of your turns, and each seat's starting context is paid once per spawn. Spend it where it buys judgment.
 
 - **Models.** Seats run on haiku for search and lookups and sonnet for everything else (tiers in the playbooks index). Opus enters only as the **advisor**, and only when the user passes `--advisor`. Without it, nobody on the team calls the advisor tool, even when the harness offers it. With it, only you call it: at rung 6 of the answer ladder, and before shipping a size L task or one touching auth, money, data migrations or a security fix. Log each call in `log.md` with one line saying why. Run yourself on sonnet too: this skill sets sonnet for each `/team …` turn, but a plain reply runs on the session model, and every switch between models rebuilds the prompt cache. So when the session model is not sonnet, the first gate adds one line: "Team sessions run cheapest on `/model sonnet`."
-- **Seat agents.** Every seat spawns as `team-builder` (writes code) or `team-reader` (read-only): a few thousand tokens of base context instead of tens of thousands. The only exception is a seat that needs tools they lack, such as browser tools for the end user.
+- **Seat agents.** Every seat spawns as `team-builder` (writes code) or `team-reader` (read-only): a few thousand tokens of base context instead of tens of thousands. The end user is the one exception: it spawns as `team-end-user`, which adds browser tools.
 - **Your reads.** Read only the files this skill names for the step you are on. Send codebase exploration to a **scout** seat and keep its summary, not the files. Never read a whole file a seat already summarized.
 - **Protocol.** Read `references/protocol.md` one section at a time, the one the step names: `sed -n '/^## Seat spec/,/^## Task message/p' <path>`.
 - **Their reads.** Every message gives absolute paths and the few files a seat needs, never pasted content. Reports stay inside the report format.
@@ -117,7 +117,7 @@ Done when you have a playbook (or chain) whose file you have read, the number of
 
 For each seat:
 
-1. **Agent type**: `team-builder` for a seat that writes code, `team-reader` for every other seat. The persona lives in the seat spec, not the agent type. The end user is the one exception, as the personas index says.
+1. **Agent type**: `team-builder` for a seat that writes code, `team-reader` for every other seat. The persona lives in the seat spec, not the agent type. The end user spawns as `team-end-user`.
 2. **Tier**: start from the playbook's default tier for the seat, then apply the override signals in the index's "Model and effort" section to this codebase and task. Each override carries a one-line reason drawn from what you saw in A1.
 3. **Model and effort**: read them off the tier table. Pass both explicitly on every spawn (this skill is the instruction that authorizes setting `effort`), so what the gate shows is what runs.
 

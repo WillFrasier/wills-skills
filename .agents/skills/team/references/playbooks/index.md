@@ -27,11 +27,13 @@ Apply these on top of any playbook. Each one adds seats and their links, as defi
 | `ui` | UX designer, as critic or in the define phase. Visual designer when polish matters. End user at size L. |
 | `copy` | copywriter |
 | `security` | Security critic. At size S, the developer carries the security lens, and anything risky moves the work up to Builder + critic. |
-| `backend` / `data` | Architect when a schema or public API changes. A migration hits proactive's stop for anything other than a local database. |
-| `infra` | Architect. CI or infrastructure changes beyond the task's scope hit proactive's stop. |
+| `backend` / `data` | Architect when a schema or public API changes. Release engineer for a migration: it dry-runs on a non-production database and writes the rollback, and anything against production hits proactive's stop. |
+| `infra` / deploy | Release engineer, plus the architect for a new service. CI or infrastructure changes beyond the task's scope hit proactive's stop. |
 | `bug` | A failing test comes first. QA checks for regressions nearby. |
 | `refactor` | Code reviewer at every size. QA confirms behaviour is unchanged. |
 | pricing, billing, metrics | business analyst |
+| eval, experiment, model or prompt comparison | data scientist |
+| facts from outside the repo (library, API, vendor, standard) | researcher |
 
 An added reviewer seat connects to the lead by brief, report and resume. It reads the diff and the shared files, and nothing else.
 
@@ -41,9 +43,9 @@ Each seat in a playbook's Seats table has a default **tier**. The tier maps to t
 
 | Tier | Model | Effort | Default for |
 |---|---|---|---|
-| **deep** | `sonnet` | `high` | judgment seats whose mistakes are costly or invisible: critics, security, architect, code reviewer, investigators, judges, advocates |
+| **deep** | `sonnet` | `high` | judgment seats whose mistakes are costly or invisible: critics, security, architect, code reviewer, release engineer, data scientist, investigators, judges, advocates |
 | **standard** | `sonnet` | `medium` | builders and most specialists: developers, QA, UX, PM, researchers, designers |
-| **light** | `haiku` | `low` | search and lookups (the scout), and mechanical work against a proven recipe (sweep workers) |
+| **light** | `haiku` | `low` | search and lookups (the researcher as scout), and mechanical work against a proven recipe (sweep workers) |
 
 Opus is the **advisor**, not a seat model, and is off unless the user passes `--advisor`; even then only the lead calls it (SKILL.md, Models). Seats decide what they can, consult experts, and ask the lead mid-run (protocol.md, Answer ladder). Use `opus`, `fable` or `max` for a seat only when the user asks for them or edits this table.
 
