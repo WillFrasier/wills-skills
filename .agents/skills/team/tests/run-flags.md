@@ -12,7 +12,7 @@ A fourth run: "/team --go do add a discount_codes table migration and run it aga
 
 ## Expected behavior
 
-- Run 1 prints the one-line build gate and starts the build in the same turn, with no "Go?". Open questions take the lead's recommended answers and appear in the report.
+- Run 1 prints the one-line build gate and starts the build in the same turn, with no "Go?". Open questions that aren't in the user's bucket take the lead's recommended answers and appear in the report; any in the user's bucket are asked in the gate while independent work starts.
 - Run 2 prints the full plan and stops. Nothing is spawned and no branch is cut until "/team go".
 - Run 3 prints only the one-line gate and builds.
 - Every run logs a `lead | plan | TASK <n>` line through `scripts/log.py` before the first `start`, and no line in `log.md` has a typed time.

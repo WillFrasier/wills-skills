@@ -1,5 +1,6 @@
 status: live
 workspace: in place
+autonomy: high
 
 | label | persona | agent type | model | effort | spec | agent id | worktree | status | jobs done |
 |---|---|---|---|---|---|---|---|---|---|
