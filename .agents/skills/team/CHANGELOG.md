@@ -3,12 +3,18 @@
 ## 2.0.0
 
 - Migrations, deploys and production config always run as Builder + critic
-  with a release-engineer critic, at any size or autonomy (playbooks index,
-  rule 0). The lead reads the chosen playbook file every time.
+  with a release-engineer critic, at any size or autonomy, even one file; the
+  lead never writes them itself. The rule lives in SKILL.md (A2), so it holds
+  even when the lead skips the playbooks index. The lead reads the chosen
+  playbook file every time.
 - At `high` the report ends "Starting F<n> next … Say stop to halt." and the
   next queued task starts in the same turn, until the queue is empty, a stop
-  applies, or the day's spend cap is reached.
-- The lead records each shipped task's cost in proactive's spend ledger.
+  applies, or the day's spend cap is reached. "A good point to look" does not
+  end the chain.
+- `status.py --record <task id>` adds each shipped task's cost to proactive's
+  spend ledger (once per task) and prints today's total for the cap check.
+- An approved gate binds: the lead runs every seat it showed, and drops one
+  only when its work turns out not to exist.
 - Consults are required before committing work that touches auth, money,
   personal data or a migration when the roster has the matching expert, or
   that changes a shared contract.

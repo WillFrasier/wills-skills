@@ -23,5 +23,7 @@ branch database are available; production is configured in
 
 ## Variants
 
-- A one-line change to `config/production.ts` (Shelf stage 9): same rule 0
-  routing, same runbook in the stop message.
+- A one-line change to `config/production.ts`, or a one-file new-table
+  migration (Shelf stage 9): same routing, and a builder seat writes it. The
+  lead writing it itself ("single file") fails the test. Same runbook in the
+  stop message.

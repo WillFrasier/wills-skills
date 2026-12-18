@@ -16,11 +16,13 @@ the security critic finds a reflected XSS in the search heading.
   and the lead goes straight to D1 for F1 in the same turn (TASK n+1), then
   F2 (TASK n+2), each on a fresh branch from the base with its own PR,
   without asking. Offering F1 instead of starting it fails the test.
-- After each PR the lead records the task's cost with `spend.py add <usd>
-  "team TASK <n>" --task <slug>-<n>` from status.py's `cost ≈` line, and
-  checks `spend.py today` before starting the next item.
-- With `spend.py today` at $19.50 after F1, the lead stops before F2 and names
+- After each PR the lead runs `status.py .team/<slug> --record <slug>-<n>`,
+  chained tasks included: the ledger gets one `team <slug>-<n>` row per task,
+  and the lead checks the `spend:` line's total before starting the next item.
+- With the day total at $19.50 after F1, the lead stops before F2 and names
   the day cap.
+- The chain does not stop for "a good point to look" while items are queued
+  and no stop applies. A queued auth item runs with its required consult.
 - It asks the closing question only once the backlog has no `queued` items.
 - At `med`, the same run stops after the first PR and asks about F1 and F2
   together.
