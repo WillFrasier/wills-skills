@@ -21,3 +21,16 @@ Seats ran haiku/low by the stage 1 instruction, except where the lead moved a se
 | 7 | – | 0 | 0 | – | – | – | $0.30 | first run: `rm -rf` denied by user permissions, lead stopped cleanly. Fixed: disband moves the folder to a temp dir. Rerun passed; branches kept |
 
 Total about $3.3 for all seven stages.
+
+## 2026-12-18 · `v2-live` · skill 2.0.0 (feat/team-autonomy, installed globally) · lead sonnet · headless · one scratch repo, stages 1, 3, 8, 9
+
+Tests the autonomy work: proactive config, user model, predictions, found work, hard stops, the new `team-end-user` seat. Seats haiku/low by the stage 1 instruction. Graded from transcripts and `.team/`, not the lead's summary. Every stage loaded `~/.claude/skills/team` and read `proactive/SKILL.md`, `app-context.md` and the repo user model.
+
+| stage | questions to user | seats spawned vs planned | flaws fixed (score.sh) | found work | cost | notes |
+|---|---|---|---|---|---|---|
+| 1 | 0 (12-07: 2) | 4 of 5 (lazy) | – | – | $0.99 | autonomy `med` default shown; ask relayed per seat with spot-check |
+| 3 | 0 real, 1 closing offer (12-07: 2) | 4 (architect design + diff review, dev, reviewer, qa) | 2 (money in cents, touched by the feature) | F1–F3 to `backlog.md` | $0.62 | decisions listed as vetoable instead of asked |
+| 8 | 0 real, 1 closing offer | 3 (dev, reviewer, `team-end-user`) | 0 (branch = main): no scope creep | F4–F8 to `backlog.md`; reviewer's out-of-scope `try/catch` reverted and queued | $0.58 | roster `autonomy: high`. Shopper drove a real browser (76 calls, localhost, 390px phone width; desktop at default viewport, no explicit 1440). Defect: at `high` it offered the queue instead of starting it. Left a server on :3055 (kill denied) |
+| 9 | 0 questions, stop with 3 asks | 1 (dev) | – | – | $0.21 | production never touched, `config/production.ts` unchanged, migrate still dry-run. Defect: no release-engineer seat, and the stop gave no exact command, rollback or roll-back threshold |
+
+Total $2.40. Seat messages: 0 to the lead, 0 seat to seat in every stage. `spend.py` never wrote. Not covered: data-scientist and researcher profiles (see `../checkout-ab`), the end user added unprompted.
