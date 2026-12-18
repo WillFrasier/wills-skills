@@ -5,7 +5,7 @@ Usage: report.py RUN_DIR            one run in detail
        report.py RUN_DIR RUN_DIR... runs side by side (oldest first), for before/after
        report.py --stage N          every logged run of stage N side by side
 """
-import glob, json, os, sys
+import glob, json, os, re, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -33,6 +33,50 @@ def calls(path):
         seen[m["id"]] = r
         rows.append(r)
     return rows
+
+
+def tool_uses(path):
+    """Tool calls in a transcript, by name, with their inputs."""
+    out = []
+    for line in open(path):
+        e = json.loads(line)
+        if e.get("type") == "assistant":
+            out += [b for b in e["message"].get("content", []) if b.get("type") == "tool_use"]
+    return out
+
+
+def asks(run, turns):
+    """How often the user was asked something: multiple-choice tool calls, and turns that end on a question."""
+    lead = tool_uses(f"{run}/transcripts/lead.jsonl") if os.path.exists(f"{run}/transcripts/lead.jsonl") else []
+    mc = [b for b in lead if b.get("name") == "AskUserQuestion"]
+    qs = sum(len(b.get("input", {}).get("questions", [])) for b in mc)
+    ending = sum(1 for t in turns if (t.get("result") or "").rstrip().rstrip("*_`").endswith("?"))
+    return {"ask_calls": len(mc), "ask_questions": qs, "turns_ending_in_question": ending}
+
+
+def skill_paths(run):
+    """Where the loaded team skill came from, per the lead transcript (installed copy or the branch)."""
+    f = f"{run}/transcripts/lead.jsonl"
+    if not os.path.exists(f):
+        return "-"
+    found = set()
+    for line in open(f):
+        for m in re.finditer(r"Base directory for this skill: ([^\s\\\"]+)", line):
+            found.add(m.group(1).rstrip("\\n").rstrip('"'))
+    return ", ".join(sorted(found)) or "-"
+
+
+def messages(run):
+    """SendMessage calls from seats: to the lead ("main") and to other seats."""
+    to_lead = peer = 0
+    for f in glob.glob(f"{run}/transcripts/agent-*.jsonl"):
+        for b in tool_uses(f):
+            if b.get("name") == "SendMessage":
+                if str(b.get("input", {}).get("to", "")).lower() in ("main", "lead"):
+                    to_lead += 1
+                else:
+                    peer += 1
+    return {"to_lead": to_lead, "peer": peer}
 
 
 def short(model):
@@ -66,7 +110,8 @@ def analyse(run):
     return {"name": os.path.basename(run), "meta": meta, "turns": turns, "by_model": by_model,
             "cost": sum(t.get("total_cost_usd", 0) for t in turns),
             "secs": sum(t.get("duration_ms", 0) for t in turns) / 1000,
-            "lead": lead, "seats": seats, "worktrees": max(len(wt) - 1, 0)}
+            "lead": lead, "seats": seats, "worktrees": max(len(wt) - 1, 0),
+            "asks": asks(run, turns), "msgs": messages(run), "skills": skill_paths(run)}
 
 
 def k(n):
@@ -86,6 +131,11 @@ def detail(a):
     if lead:
         print(f"\nLead: {len(lead)} calls on {', '.join(sorted({short(r['model']) for r in lead}))}, context "
               f"{k(lead[0]['ctx'])} → peak {k(max(r['ctx'] for r in lead))}, advisor calls {sum(r['advisor'] for r in lead)}")
+    print(f"\nSkills loaded from: {a['skills']}")
+    q, ms = a["asks"], a["msgs"]
+    print(f"\nAsked the user: {q['ask_questions']} question(s) in {q['ask_calls']} multiple-choice call(s); "
+          f"{q['turns_ending_in_question']} turn(s) ended on a question")
+    print(f"Seat messages: {ms['to_lead']} to the lead mid-run, {ms['peer']} seat to seat")
     print(f"\nSeats: {len(a['seats'])} · worktrees left: {a['worktrees']}\n")
     if a["seats"]:
         print("| seat | type | model | calls | start ctx | peak ctx | out | advisor | task |\n|---|---|---|---|---|---|---|---|---|")
@@ -97,6 +147,7 @@ def compare(runs):
     rows = [
         ("lead model", lambda a: a["meta"].get("model")),
         ("skill commit", lambda a: a["meta"].get("skill_commit")),
+        ("skills loaded from", lambda a: a["skills"]),
         ("total cost", lambda a: f"${a['cost']:.2f}"),
         *[(f"  {x} cost", (lambda x: lambda a: f"${a['by_model'].get(x, 0):.2f}")(x)) for x in ("opus", "sonnet", "haiku")],
         ("wall time", lambda a: f"{a['secs']:.0f}s"),
@@ -111,6 +162,10 @@ def compare(runs):
         ("seat peak ctx (max)", lambda a: k(max(s["peak"] for s in a["seats"])) if a["seats"] else "-"),
         ("seat advisor calls", lambda a: sum(s["advisor"] for s in a["seats"])),
         ("worktrees left", lambda a: a["worktrees"]),
+        ("questions to user", lambda a: a["asks"]["ask_questions"]),
+        ("turns ending on a question", lambda a: a["asks"]["turns_ending_in_question"]),
+        ("seat -> lead messages", lambda a: a["msgs"]["to_lead"]),
+        ("seat -> seat messages", lambda a: a["msgs"]["peer"]),
     ]
     print("| metric | " + " | ".join(a["name"] for a in runs) + " |")
     print("|---|" + "---|" * len(runs))
