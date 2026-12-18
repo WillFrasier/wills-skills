@@ -13,6 +13,10 @@
 #   edited by the user.
 # - references/app-context.md is user config: once edited it is never touched.
 #   If unedited, it is updated like any other file.
+#   Exception: a skill whose SKILL.md reads overrides from ~/.agents/<name>/config.md
+#   ships app-context.md as defaults that always update. An edited copy is moved
+#   once into that override file (if it doesn't exist yet), then updated.
+# - Prints each skill's version change and the new CHANGELOG.md entries.
 # - Any other edited file is backed up to $BACKUP_DIR before being updated.
 # - Files removed upstream are deleted only if unedited. User-added files stay.
 # - Skills managed by `npx skills` (listed in ~/.agents/.skill-lock.json) and
@@ -28,6 +32,7 @@ AGENTS_SKILLS_DIR="${AGENTS_SKILLS_DIR:-$HOME/.agents/skills}"
 CLAUDE_SKILLS_DIR="${CLAUDE_SKILLS_DIR:-$HOME/.claude/skills}"
 CLAUDE_AGENTS_DIR="${CLAUDE_AGENTS_DIR:-$HOME/.claude/agents}"
 LOCK_FILE="${LOCK_FILE:-$HOME/.agents/.skill-lock.json}"
+CONFIG_ROOT="${CONFIG_ROOT:-$HOME/.agents}"
 BACKUP_DIR="${BACKUP_DIR:-$HOME/.agents/skills-backups/$(date +%Y%m%d-%H%M%S)}"
 MANIFEST=".wills-skills-manifest"
 PROTECTED="references/app-context.md"
@@ -37,7 +42,7 @@ SKILLS=()
 for arg in "$@"; do
   case "$arg" in
     -n|--dry-run) DRY_RUN=1 ;;
-    -h|--help) sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     -*) echo "Unknown option: $arg" >&2; exit 2 ;;
     *) SKILLS+=("$arg") ;;
   esac
@@ -58,6 +63,20 @@ in_lock_file() {
 import json, sys
 sys.exit(0 if sys.argv[2] in json.load(open(sys.argv[1])).get("skills", {}) else 1)
 PY
+}
+
+# Value of a top-level frontmatter key (e.g. version) in a SKILL.md, or empty.
+frontmatter() {
+  [ -f "$1" ] || return 0
+  awk -v k="$2" 'NR == 1 && $0 == "---" { fm = 1; next } fm && $0 == "---" { exit }
+    fm && index($0, k ": ") == 1 { sub("^" k ": *", ""); print; exit }' "$1"
+}
+
+# CHANGELOG.md lines above the heading for version $2 (all of it if $2 is empty).
+changes_since() {
+  [ -f "$1" ] || return 0
+  awk -v v="$2" 'v != "" && $0 ~ "^## \\[?" v "\\]?( |$)" { exit } NR > 1 && !/^# / { print }' "$1" |
+    sed '/^$/d' | sed 's/^/      /'
 }
 
 backup() {
@@ -81,6 +100,18 @@ install_skill() {
   fi
 
   echo "== $name"
+  local old_version new_version
+  old_version="$(frontmatter "$dest/SKILL.md" version)"
+  new_version="$(frontmatter "$src/SKILL.md" version)"
+  if [ -n "$new_version" ] && [ ! -f "$dest/SKILL.md" ]; then
+    echo "    version $new_version"
+  elif [ -n "$new_version" ] && [ "$old_version" != "$new_version" ]; then
+    echo "    version ${old_version:-unversioned} -> $new_version"
+    changes_since "$src/CHANGELOG.md" "$old_version"
+  fi
+  # Skills that layer config: app-context.md is shipped defaults, overrides live here.
+  local override=""
+  grep -q "~/.agents/$name/config.md" "$src/SKILL.md" && override="$CONFIG_ROOT/$name/config.md"
   [ -d "$dest" ] || run mkdir -p "$dest"
 
   # Copy or update every file from the repo.
@@ -99,6 +130,24 @@ install_skill() {
 
     dest_hash="$(hash_of "$dest/$rel")"
     if [ "$dest_hash" = "$src_hash" ]; then
+      echo "$src_hash  $rel" >> "$new_manifest"
+      continue
+    fi
+
+    if [ "$dest_hash" != "$last_hash" ] && [ "$rel" = "$PROTECTED" ] && [ -n "$override" ]; then
+      if [ ! -e "$override" ]; then
+        run mkdir -p "$(dirname "$override")"
+        if [ "$DRY_RUN" -eq 1 ]; then echo "    [dry-run] migrate $rel -> $override"
+        else
+          note="$(python3 "$REPO_ROOT/scripts/migrate_config.py" "$dest/$rel" "$last_hash" "$REPO_ROOT" ".agents/skills/$name/$rel" "$override")"
+          echo "    moved your edits in $rel to $override ($note); it overrides the shipped defaults section by section"
+        fi
+      else
+        echo "    your $rel was edited; your settings belong in $override, which is kept as is"
+      fi
+      backup "$name" "$rel"
+      run cp -p "$src/$rel" "$dest/$rel"
+      echo "    updated $rel (shipped defaults)"
       echo "$src_hash  $rel" >> "$new_manifest"
       continue
     fi
