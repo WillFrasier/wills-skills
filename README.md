@@ -107,6 +107,17 @@ Each skill follows the same shape:
 - **`references/`** is the implementation: deeper material the agent reads on demand rather than loading up front.
 - **`tests/`** holds example inputs and expected behavior, used to verify a skill still does its job after edits.
 
+## Live evals
+
+`tests/` describes behavior; `test/apps/` measures it with real headless runs, scored against hidden answer keys. Run one before merging a change to `team` or `proactive`, and add a row to its `results.md`.
+
+| Fixture | Measures | Run | Score |
+|---|---|---|---|
+| [Shelf](test/apps/ts/README.md) (`test/apps/ts`) | `/team` and `proactive` on code: gates, questions to the user, seats, autonomy, stops, planted flaws fixed | `run-stage.sh <1-9>` | `score.sh`, `report.py`; history in `results.md` |
+| [PawBox](test/apps/pawbox/README.md) (`test/apps/pawbox`) | answer quality on analysis: team vs solo vs self-critique on a business case | `run.sh solo\|selfcritique\|proposal` | blind grade against `answer-key/key.md`; history in `results.md` |
+
+A live run loads the installed skill, not the repo copy, so install the branch first (`scripts/install.sh <skill>`) and reinstall from `main` afterwards. Runs cost real money (about $0.10–1 per Shelf stage).
+
 ## Contributing
 
 Want to add a skill? See [CONTRIBUTING.md](CONTRIBUTING.md).
