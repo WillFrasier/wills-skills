@@ -1,0 +1,13 @@
+SRM all users: control 20017 treatment 18462 p=2.24e-15
+by browser (control, treatment): {'chrome': [11009, 11116], 'safari17': [4391, 4343], 'firefox': [1375, 1398], 'edge': [1675, 1605], 'safari15': [1567, 0]}
+internal users by arm: {'control': 2, 'treatment': 12}
+SRM after excluding internal and safari15 in both arms: control 18448 treatment 18450 p=0.992
+per-user, everything kept (still confounded by missing Safari 15): diff +0.68pp p=0.0023
+per-user, internal removed only (still confounded by missing Safari 15): diff +0.62pp p=0.0047
+user ids with sessions but no assignment row: 1364 with orders: 11
+PRIMARY per-user conversion: control 4.922% treatment 5.236% diff +0.31pp 95% CI [-0.13, +0.76]pp rel +6.4% p=0.170
+  assigned days 1-4: diff +0.89pp CI [-0.02, +1.80] p=0.056
+  assigned days 5-14: diff +0.07pp CI [-0.44, +0.58] p=0.779
+segments: 12 tested, best browser=edge p=0.118, Bonferroni p=1.000
+revenue/user control: mean $2.351, top order user $258, capped at $600: $2.351
+revenue/user treatment: mean $2.811, top order user $6460, capped at $600: $2.494

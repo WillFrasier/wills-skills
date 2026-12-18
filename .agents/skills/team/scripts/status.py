@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Draw a team's seat timeline, wall time and cost from roster.md and log.md.
 
-Usage: status.py <team folder> [--all] [--width N]
+Usage: status.py <team folder> [--all] [--width N] [--record <task id>]
 
 By default the view covers the latest job (the newest TASK or ASK in the log),
 from its first event to its last, or to now while a seat is still working.
@@ -16,9 +16,14 @@ than now are clamped to now.
 
 Cost is estimated at list price from the session transcripts Claude Code keeps
 under ~/.claude/projects/, for every model call inside the window.
+
+--record <task id> adds that cost to the proactive skill's spend ledger (via its
+scripts/spend.py, installed beside this skill) unless the task is already in it,
+then prints today's total, which the lead checks against the day cap.
 """
 import json
 import re
+import subprocess
 import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -46,7 +51,9 @@ def read_roster(folder):
     seats = []
     for line in (folder / "roster.md").read_text().splitlines():
         cells = [c.strip() for c in line.strip().strip("|").split("|")]
-        if len(cells) >= 9 and cells[0] not in ("label", "") and not set(cells[0]) <= set("-: "):
+        if len(cells) >= 9 and cells[0] not in ("label", "seat", "") and not set(cells[0]) <= set("-: "):
+            if len(cells) != 10:
+                print(f"warning: roster row '{cells[0]}' has {len(cells)} cells, expected 10", file=sys.stderr)
             seats.append({"label": cells[0], "model": cells[3], "effort": cells[4],
                           "agent_id": cells[6], "status": cells[8]})
     return seats
@@ -177,6 +184,19 @@ def fmt_minutes(seconds):
     return f"{m // 60}h{m % 60:02d}m" if m >= 60 else f"{m}m"
 
 
+def record_spend(task, cost):
+    spend = Path(__file__).resolve().parents[2] / "proactive" / "scripts" / "spend.py"
+    if not spend.exists():
+        return f"spend: not recorded, {spend} not found"
+    run = lambda *a: subprocess.run([sys.executable, str(spend), *a], capture_output=True, text=True).stdout.strip()
+    if float(run("task", task) or 0) > 0:
+        return f"spend: {task} already recorded · today ${float(run('today') or 0):.2f}"
+    if not cost:
+        return "spend: nothing to record (no cost found)"
+    run("add", f"{cost:.2f}", f"team {task}", "--task", task)
+    return f"spend: recorded ${cost:.2f} as {task} · today ${float(run('today') or 0):.2f}"
+
+
 def main():
     args = sys.argv[1:]
     width, show_all = 48, False
@@ -187,6 +207,11 @@ def main():
     if "--all" in args:
         show_all = True
         args.remove("--all")
+    record = None
+    if "--record" in args:
+        i = args.index("--record")
+        record = args[i + 1]
+        del args[i:i + 2]
     if not args:
         sys.exit(__doc__)
     folder = Path(args[0]).resolve()
@@ -230,9 +255,11 @@ def main():
     if cost:
         lead = by_agent.get(None, 0)
         models = " · ".join(f"{k} ${v:.2f}" for k, v in sorted(by_model.items(), key=lambda kv: -kv[1]))
-        print(f"cost ≈ ${cost:.2f} (lead ${lead:.2f} · seats ${cost - lead:.2f} · {models}) · advisor calls {advisor}")
+        print(f"cost ≈ ${cost:.2f} (lead ${lead:.2f} · seats ${cost - lead:.2f} · {models})")
     else:
         print("cost: no session transcripts found for this repo")
+    if record:
+        print(record_spend(record, cost))
     print(f"{WORK} working  {WAIT} waiting on lead  blank idle\n")
 
     label_w = max([len(s["label"]) for s in seats] + [4])

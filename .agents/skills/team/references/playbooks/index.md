@@ -6,8 +6,9 @@ The lead reads this index down to **Rules every playbook obeys** (`sed -n '1,/^#
 
 ## Choosing a shape
 
-Answer the questions in order and take the first match:
+Answer the questions in order and take the first match. Then read the chosen playbook's file before the gate, every time, even for Solo.
 
+0. Does the task write a migration, deploy, or change production config? Then [`builder-critic.md`](builder-critic.md) with the release engineer as critic, at any size (SKILL.md A2, "Release risk comes first").
 1. Is the deliverable a decision, a finding, a recommendation, or a set of options rather than code? Then pick [`research.md`](research.md) for a broad question, [`decision.md`](decision.md) to choose between named options, [`proposal.md`](proposal.md) for a recommendation that must survive expert scrutiny (is this idea worth pursuing, a launch plan), or [`design-exploration.md`](design-exploration.md) for options.
 2. Is the cause unknown? Then pick [`investigation.md`](investigation.md).
 3. Is the deliverable a review of existing work? Then pick [`audit.md`](audit.md).
@@ -27,11 +28,13 @@ Apply these on top of any playbook. Each one adds seats and their links, as defi
 | `ui` | UX designer, as critic or in the define phase. Visual designer when polish matters. End user at size L. |
 | `copy` | copywriter |
 | `security` | Security critic. At size S, the developer carries the security lens, and anything risky moves the work up to Builder + critic. |
-| `backend` / `data` | Architect when a schema or public API changes. A migration hits proactive's stop for anything other than a local database. |
-| `infra` | Architect. CI or infrastructure changes beyond the task's scope hit proactive's stop. |
+| `backend` / `data` | Architect when a schema or public API changes. Release engineer for a migration: it dry-runs on a non-production database and writes the rollback, and anything against production hits proactive's stop. |
+| `infra` / deploy | Release engineer, plus the architect for a new service. CI or infrastructure changes beyond the task's scope hit proactive's stop. |
 | `bug` | A failing test comes first. QA checks for regressions nearby. |
 | `refactor` | Code reviewer at every size. QA confirms behaviour is unchanged. |
 | pricing, billing, metrics | business analyst |
+| eval, experiment, model or prompt comparison | data scientist |
+| facts from outside the repo (library, API, vendor, standard) | researcher |
 
 An added reviewer seat connects to the lead by brief, report and resume. It reads the diff and the shared files, and nothing else.
 
@@ -41,11 +44,11 @@ Each seat in a playbook's Seats table has a default **tier**. The tier maps to t
 
 | Tier | Model | Effort | Default for |
 |---|---|---|---|
-| **deep** | `sonnet` | `high` | judgment seats whose mistakes are costly or invisible: critics, security, architect, code reviewer, investigators, judges, advocates |
+| **deep** | `sonnet` | `high` | judgment seats whose mistakes are costly or invisible: critics, security, architect, code reviewer, release engineer, data scientist, investigators, judges, advocates |
 | **standard** | `sonnet` | `medium` | builders and most specialists: developers, QA, UX, PM, researchers, designers |
-| **light** | `haiku` | `low` | search and lookups (the scout), and mechanical work against a proven recipe (sweep workers) |
+| **light** | `haiku` | `low` | search and lookups (the researcher as scout), and mechanical work against a proven recipe (sweep workers) |
 
-Opus is the **advisor**, not a seat model, and is off unless the user passes `--advisor`; even then only the lead calls it (SKILL.md, Models). Seats that are stuck report `QUESTION` to the lead. Use `opus`, `fable` or `max` for a seat only when the user asks for them or edits this table.
+Seats decide what they can, consult experts, and ask the lead mid-run (protocol.md, Answer ladder). Use `opus`, `fable` or `max` for a seat only when the user asks for them or edits this table.
 
 **Override signals.** Start from the default. Move a seat **up** one tier, or raise only its effort one step, for each signal that applies to its slice:
 
@@ -68,7 +71,7 @@ Moving **up** from deep raises effort one step, to `xhigh`, and never further. N
 2. **Read-only work fans out freely.** Researchers, reviewers and investigators can run in parallel and independently, and the lead adjudicates between them.
 3. **Parallel writers need disjoint files and a frozen contract.** Each writer owns its own files and builds against a contract that doesn't change without the lead.
 4. **Keep a checkpoint.** Every result passes through the lead or a verifier before anything is built on it.
-5. **Keep links sparse.** Each playbook's Communication table lists every communication path it allows. Any path outside the table is relayed through the lead.
+5. **Keep links sparse.** Each playbook's Communication table lists every communication path it allows. Any path outside the table is relayed through the lead, except **consult**, which every playbook allows.
 6. **Spend to match value.** Cheap or low-stakes jobs stay small, whatever their shape.
 
 ## Channels
@@ -79,10 +82,11 @@ Playbooks specify communication with these channels. Each one carries one kind o
 |---|---|---|---|
 | **brief** | lead → seat | the seat spec plus a task or ask message (templates in [`../protocol.md`](../protocol.md)) | task, lens, acceptance criteria, ownership, absolute paths to shared files |
 | **report** | seat → lead | the seat ends its turn with `STATUS: DONE / QUESTION / BLOCKED` | results, questions, blockers, evidence |
-| **ping** | seat → lead, mid-run | `SendMessage` to `main` (the lead's address), where the agent type has it. Otherwise, use **report** | a question the seat can keep working around |
+| **ping** | seat → lead, mid-run | `SendMessage` to `main` (the lead's address); the seat keeps working. Where the agent type lacks `SendMessage`, use **report** | a question the seat can keep working around |
 | **resume** | lead → seat | `SendMessage` to the seat's agent id from `roster.md` | answers, findings to fix, contract diffs, the next round's inputs |
 | **shared file** | lead writes, seats read | `brief.md`, `contracts.md`, `recipe.md` at absolute paths | decisions and interfaces every seat must honor |
 | **peer** | seat ↔ named seat | `SendMessage` to the peer's agent id. Ids exist only after spawn, so the lead spawns both seats, then resumes each with its peer's id. If a seat's agent type has no `SendMessage`, the lead relays by ping and resume | contract clarifications only. The sender appends one line per message to `<team folder>/log.md` |
+| **consult** | any seat → any expert seat | `SendMessage` to the expert's agent id from `roster.md`, in the consult format ([`../protocol.md`](../protocol.md), Consults); the answer comes back the same way. At most 3 per seat per task | a question inside the asker's slice that another lens answers. Never scope or contract changes. The expert logs one line per answer |
 
 ## Topologies
 

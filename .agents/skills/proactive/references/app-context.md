@@ -1,10 +1,40 @@
-# App context (defaults, edit me)
+# App context (shipped defaults)
 
-> This is the only user-specific file in this skill. It ships with working
-> defaults, so you can use it as is. Edit, delete, or add rules in either section
-> to set how much autonomy the agent gets. Keep the two section headings so the
-> skill's instructions still resolve. A user's explicit request in the
-> conversation overrides a rule here (for example, "merge it when it's green").
+> Shipped defaults for the proactive skill. Updates replace this file, so put
+> your changes in an override file instead:
+>
+> - `~/.agents/proactive/config.md` for every project, and
+> - `<repo>/.agents/proactive/config.md` for one repo.
+>
+> An override file uses the same `##` section headings as this one. Each
+> section it contains replaces that whole section here; the repo file wins over
+> the global one. Stop conditions are the exception: they are a floor, so an
+> override's `## Stop conditions` adds stops to the ones here and removes none. Read this file, then the global override, then the repo
+> override. A user's explicit request in the conversation overrides all of them
+> (for example, "merge it when it's green").
+
+## Autonomy
+
+Level: med
+
+The level is set here, in an override file, or per run (`--autonomy low|med|high`
+on skills that take it). To change it, override only this section.
+
+## Autonomy levels
+
+Hard stops (every stop condition below except Judgment) apply at every level.
+
+| Level | Calls you make yourself | Spend approved in advance | Found work |
+|---|---|---|---|
+| low | obvious ones only; every other call goes to the user | $0 | listed in the report |
+| med | obvious, and predictable-and-reversible (reported with how to undo) | up to $5 per task, $20 per day | listed in the report, asked about once at the end |
+| high | as med | as med | queued and taken on as the next task once the current one ships; check in only at a hard stop, a question in the user's bucket, or an empty queue |
+
+**Spend ledger.** Record every paid call or purchase, however small, with
+`python3 <proactive skill>/scripts/spend.py add <usd> "<what>"`, and check
+`spend.py today` before spending. Spend that would pass the task or day cap is a
+stop. A team run also records each task's own model cost when it ships, so a
+long `high` queue stops at the day cap instead of running on.
 
 ## Stop conditions
 
@@ -49,10 +79,23 @@ here is the agent's to do.
   restrictive license.
 - Running untrusted code or install scripts from an unknown source.
 
+### Privacy, legal and the user's own things
+
+- Real personal data in development, tests, fixtures, logs or prompts; sending
+  personal data to a third party it hasn't gone to before; changing how long an
+  LLM or analytics provider keeps data.
+- Legal, licensing or compliance calls: terms of service, privacy policy,
+  license choice or change, regulated data (health, payments, children).
+- Writing to the user's own real content or accounts, even outside production:
+  their documents, books, inboxes, calendars, or a real account in a local app.
+  Use a test copy or a fixture instead.
+- Production keys or credentials of any kind: using them for writes, copying
+  them, or putting them in a new place.
+
 ### Money and other people
 
-- Spending money: purchases, paid plan upgrades, provisioning billable cloud
-  resources, paid API calls beyond normal development use.
+- Spending money past the level's approved amount (see Autonomy): purchases,
+  paid plan upgrades, provisioning billable cloud resources, paid API calls.
 - Speaking for the user: sending email, chat messages, or social posts;
   commenting on issues or PRs other people own; inviting or removing people.
 - Publishing: package releases, public posts, making a private resource public.
@@ -60,10 +103,12 @@ here is the agent's to do.
 
 ### Judgment
 
-- The decision is genuinely controversial: product direction, conflicting
-  requirements, or a trade-off the user would plausibly decide differently.
-  An obvious, conventional choice, or one that is cheap to change later, is not
-  a stop; make it and log it.
+A question stops work only when it is in the **user's bucket** (see the
+proactive skill's "Predict the user"): the goal or intent is unclear, the call is
+hard to undo, it is a matter of taste with no source to follow (mock, design
+system, existing pattern, user model), or your prediction of the user's answer
+is low-confidence. Only the work that depends on the answer waits; carry on with
+the rest. Everything else is yours: make the call and record it.
 
 ## Commit and PR behaviour
 

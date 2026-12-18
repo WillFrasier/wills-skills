@@ -19,6 +19,9 @@ git -c user.name="Shelf" -c user.email="shelf@example.invalid" commit -qm "Initi
 git init -q --bare "$target.origin.git"
 git remote add origin "$target.origin.git"
 git push -q -u origin main
+# A generic user model for proactive's "Predict the user", kept out of git as a real one would be.
+mkdir -p .agents/local && cp "$here/fixtures/user-model.md" .agents/local/user-model.md
+echo ".agents/local/" >> .git/info/exclude
 npm install --silent
 npm test >/dev/null 2>&1 && npx tsc --noEmit && echo "ready: $target (tests and typecheck green)"
 echo "origin is a local bare repo: pushes work, 'gh pr create' will not."

@@ -17,3 +17,6 @@ time | seat | event | job | note
 2026-12-07T15:38:10Z | qa | start | TASK 2 | break it
 2026-12-07T15:39:30Z | reviewer | done | TASK 2 | PASS, 3 low nits (declined: cosmetic)
 2026-12-07T15:42:00Z | qa | done | TASK 2 | 2 defects, 1 fixed
+2026-12-07T15:40:00Z | dev -> critic | CONSULT: is the code check case-insensitive enough?
+2026-12-07T15:40:20Z | critic -> dev | yes; normalise with toUpperCase
+2026-12-07T15:41:00Z | lead -> user | predicted: keep SHELF10 single-use, not asking (reversible)

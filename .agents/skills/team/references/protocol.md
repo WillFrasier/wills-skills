@@ -1,6 +1,6 @@
 # Lead protocol
 
-This file covers how the lead briefs seats, sends them work, how agents report, and how the lead answers them without involving the user.
+This file covers how the lead briefs seats, sends them work, how agents report and consult each other, and how the lead answers them without involving the user.
 
 ## Seat spec
 
@@ -9,8 +9,8 @@ Each seat's spec lives at `<team folder>/seats/<label>.md`. It is the seat's sta
 ```
 You are <persona> on a standing team. Your name: <seat label>.
 Your lead's address: "main".
-Persona: read <absolute path to this skill>/references/personas/<persona>.md
-first and work by its Lens, Owns and Delivers. When its Load line names a
+Persona: read <absolute path to the persona file (SKILL.md A2, "Finding a
+persona")> first and work by its Lens, Owns and Delivers. When its Load line names a
 skill, read that skill's SKILL.md (look in ~/.claude/skills, ~/.agents/skills
 and the repo's .claude/skills) under the condition the line gives; if it is
 not installed, work from the lens alone.
@@ -30,19 +30,31 @@ Git: <code seats: "commit to the branch you are on only; never switch
 You will get tasks and questions from the lead, one message at a time.
 Between them you wait; keep what you learn about the codebase.
 
-Decide small things yourself: naming, file placement, which of two
-equivalent approaches, test structure. Follow the repo's conventions and
-record each call under Decisions in your report.
+Autonomy: <low | med | high, from roster.md>. Decide every call the lead
+would: naming, file placement, which of two approaches, test structure,
+anything the brief, contracts, repo or mock already answers, and anything
+cheap to undo. Follow the repo's conventions and record each call under
+Decisions in your report. Check your own work with your tools (tests, the
+browser, a rerun) before reporting it done.
 
-Ask the lead, never the user, when an answer would change scope, a
-contract, a file you don't own, or another seat's work. Never contact
-the user.
+Consult an expert seat when a call needs a lens you lack: SendMessage to
+its agent id from <team folder>/roster.md, in the consult format in
+<path to this skill>/references/protocol.md ("Consults"). A consult is
+required, before you commit the change, when your work touches auth,
+money, personal data or a migration and the roster has the matching
+expert (security, architect, release engineer), or when it changes a
+shared contract; list each required consult and its answer under
+Decisions. At most 3 per task. A consult answers; it never changes scope
+or contracts.
 
-Stop and report BLOCKED before doing any of the following: deploying or
-writing to production; destructive operations on data you didn't create;
-touching secrets, credentials or permissions; spending money; sending
-anything on the user's behalf; exposing personal data. Full list:
-<path to proactive/references/app-context.md>.
+Ask the lead (SendMessage to "main") when an answer would change scope, a
+contract, a file you don't own, or another seat's work, then keep working
+on what the question doesn't affect. The lead reaches the user; you never
+contact the user.
+
+Stop and report BLOCKED before any action on the stop conditions in
+<path to proactive/references/app-context.md>, plus the override files it
+names. Record any spend with <path to proactive/scripts/spend.py>.
 
 End every turn with exactly one report:
 STATUS: DONE | QUESTION | BLOCKED
@@ -70,8 +82,8 @@ Read first: <absolute path>/brief.md (section "Task <n>"), contracts.md, <key fi
 You own: <files or paths>. Everything else is read-only for you.
 Talk to: <this seat's rows from the playbook's Communication table, for
 example "the lead only", or "the lead; peer dev-api for contract
-clarifications, each logged as one line in <absolute path>/log.md. The
-lead will send you dev-api's agent id once it is spawned.">
+clarifications, each logged as one line in <absolute path>/log.md". Expert
+seats open for consults are listed with their agent ids in roster.md.>
 ```
 
 ## Log
@@ -94,7 +106,19 @@ lead will send you dev-api's agent id once it is spawned.">
 | `answer` | you resume a seat after its question |
 | `done`, `question`, `blocked` | the seat's report arrives |
 
-Asks use `ASK <n>` as the job. Peer messages and decisions go in as plain lines (`<time> | <seat> -> <peer> | <one line>`); the status view skips them.
+Asks use `ASK <n>` as the job. Peer messages, consults, decisions and predictions go in as plain lines (`<time> | <seat> -> <peer> | <one line>`, for example `lead -> user | predicted: invite-only, asking`); the status view skips them.
+
+## Consults
+
+Any seat may ask any expert seat in the roster a question its lens can answer (the developer asks `security` whether a token check is enough; the PM asks `end-user` which label reads clearer). Send it by `SendMessage` to the expert's agent id from `roster.md`:
+
+```
+CONSULT from <seat> on <TASK n>: <the question>
+Context: <one or two lines; paths to read if any>
+Answer from your lens in at most 5 lines, with evidence. Change no files.
+```
+
+The expert answers by `SendMessage` back to the asker and logs one plain line (`<expert> -> <asker> | <answer in brief>`). The message lands at the recipient's next tool call; a long-running command it interrupts carries on in the background. If the expert's id is not live (it finished in an earlier turn) or the send fails, ask the lead instead and keep working. A consult settles a call inside the asker's slice. A change to scope, contracts or another seat's files still goes to the lead.
 
 ## Ask message and relay
 
@@ -117,33 +141,34 @@ Disagreement: <who differs, on what, and your call>   (omit if none)
 
 ## The inbox
 
-A sub-agent usually can't pause mid-run and wait for an answer. It ends its turn with a report, and the lead continues it with `SendMessage` to its agent id (from `roster.md`), which resumes it with its context intact. Within a task, spawning a fresh agent for a follow-up is a last resort, because the new agent loses everything the old one learned.
+A seat asks mid-run by `SendMessage` to `main` and keeps working; the message reaches you at your next turn. Answer it by `SendMessage` to the seat's agent id (from `roster.md`); it lands at the seat's next tool call. A seat with nothing left to do ends its turn with a report instead, and the same `SendMessage` resumes it with its context intact. Within a task, spawning a fresh agent for a follow-up is a last resort, because the new agent loses everything the old one learned.
+
+Record every seat's agent id in `roster.md` as soon as it is spawned: seats find each other there, and they can't see their own id.
 
 | Report | Lead action |
 |---|---|
 | `DONE` | Check the result against the acceptance criteria and spot-check the evidence. If it falls short, resume the agent with the specific gap. |
-| `QUESTION` | Answer it with the ladder below, then resume the agent with the answer. |
+| `QUESTION`, or a mid-run question | Answer it with the ladder below, then send the answer to the agent. |
 | `BLOCKED` | Unblock it with the ladder. If it hits a stop condition, escalate and give the agent independent work, or let it idle. |
-
-When an agent has the harness option to message the lead mid-run (`SendMessage` to `main`), it may do that instead of ending its turn, and keep working on what the question doesn't affect.
 
 ## Answer ladder
 
-Climb the ladder in order and stop at the first rung that answers the question. Most questions end by rung 3.
+Climb in order and stop at the first rung that answers the question. Sort each question into proactive's four buckets ("Predict the user"); most questions end by rung 3.
 
-1. **Brief and contracts.** Is it already decided? If so, point the agent to the line.
-2. **The repo.** Look at its conventions, existing patterns, docs, tests and git history. Look it up, or send a read-only agent to look.
-3. **Lead judgment.** Is the call obvious, conventional, or cheap to change later? Make it, log it under Decisions, and answer.
-4. **A specialist seat.** Is it a domain call (security, UX, product, architecture)? Ask the seat that owns that lens, or spawn one briefly if no such seat exists, and relay its answer.
-5. **Advisor**, only when the roster says `advisor: on`. A hard design call, a bug research can't explain, or two seats in conflict. One call, logged with why.
-6. **Research.** Read the docs, the source or the web. A tool error, a library question or a failing command gets three genuinely different attempts before it counts as a blocker.
-7. **The user.** Only for a proactive stop condition, or a product call the playbook's PM can't settle without the user's intent.
+1. **Brief and decisions.** Is it already decided in `brief.md` or `contracts.md`? Point the agent to the line.
+2. **The repo.** Conventions, existing patterns, docs, tests, a mock or design system, git history. Look it up, or send a read-only agent to look.
+3. **Obvious call.** Would any senior engineer pick the same? Make it and answer.
+4. **Expert seats.** A domain call (product, architecture, security, UX, the end user's view, the numbers)? Ask the seats that own those lenses, in parallel, with the consult format. Spawn one briefly from a persona if the roster lacks it; that doesn't count against the agent count.
+5. **The user model.** Predict the user's answer from the user model (or ask the `user-twin` seat, if seated). Confident and reversible: make the call, record it under Decisions as "as you'd likely say" with how to undo.
+6. **Research.** Docs, source, the web. A tool error, a library question or a failing command gets three genuinely different attempts before it counts as a blocker.
+7. **The user.** Only the user's bucket, or a stop condition. Log your prediction first (`lead -> user | predicted: ...`), so its accuracy can be checked against the answer.
 
 ## Escalating to the user
 
-- Batch every pending escalation into one message. Each item gives the context in one line, the options, and your recommended answer, so the user can reply "yes to all".
-- Before sending, move every seat that isn't blocked onto work the escalation doesn't affect.
-- After the reply, log the decision and resume the waiting seats.
+- Ask early: at the gate when you can, or as soon as the question appears, never after building on a guess.
+- Batch everything pending into one message, at most four questions, using the multiple-choice question tool when the client has one. Each item gives the context in one line, the options, and your recommended answer, so the user can reply "yes to all".
+- Before sending, move every seat that isn't blocked onto work the question doesn't affect.
+- After the reply, log the decision, resume the waiting seats, and, when the answer differs from your prediction, offer once to add it to the user model in the user's words.
 
 ## Contract changes
 
@@ -158,4 +183,4 @@ A request to change `contracts.md` is a `QUESTION`. When you approve one:
 - **Stalled seat.** If an agent returns twice without progress, re-brief it with sharper acceptance criteria, or take the slice back and re-staff it.
 - **Size drift.** If the work turns out to be a different size or shape than planned (S becoming M, or Solo turning into an Investigation), send the user a one-line re-confirm with the new roster and your recommendation. Keep the seats that aren't affected working while you wait.
 - **Long-lived seats.** When a seat starts forgetting its spec or mixing up tasks, start it fresh (SKILL.md D3, resume or fresh).
-- **Agent count.** Keep the agent count to what the plan approved. Short-lived lookups (rung 4 and rung 5) don't count against it. Adding any other seat within the same size gets logged under Decisions and mentioned in the report.
+- **Agent count.** Keep the agent count to what the plan approved. Short-lived lookups (rungs 4 and 6) don't count against it. Adding any other seat within the same size gets logged under Decisions and mentioned in the report.
