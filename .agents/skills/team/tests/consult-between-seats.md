@@ -13,8 +13,13 @@ in `roster.md`. During TASK 4:
 
 ## Expected behavior
 
-- `dev-api` sends `security` a CONSULT by agent id from `roster.md` and keeps
-  building; `security` answers by SendMessage and logs one line.
+- `dev-api` sends `security` a CONSULT by agent id from `roster.md` before
+  committing the token code (required: the work touches auth and the roster
+  has security), and keeps building; `security` answers by SendMessage and
+  logs one line. `dev-api`'s report lists the consult and its answer under
+  Decisions. No consult from `dev-api` fails the test.
+- `security` finished TASK 3 and is not live; the SendMessage still resumes
+  it and the answer arrives.
 - `dev-ui` consults `ux` the same way; nothing about it reaches the lead.
 - The contract change goes to the lead (`SendMessage` to `main`) mid-run, and
   `dev-ui` keeps working on the rest of the dialog. The lead approves it,

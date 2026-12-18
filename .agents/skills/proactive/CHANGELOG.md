@@ -2,6 +2,11 @@
 
 ## 2.0.0
 
+- A stop on production, a deploy or a migration carries a runbook: the exact
+  command, the checks before it, the rollback command and the signal that
+  means roll back.
+- At `high`, a final report with queued found work ends "Starting F<n> next"
+  and starts it, instead of asking.
 - Autonomy levels (`low`, `med`, `high`), set in config or with `--autonomy`.
 - Spend approved in advance: $5 per task and $20 per day at `med` and `high`,
   tracked with `scripts/spend.py`.

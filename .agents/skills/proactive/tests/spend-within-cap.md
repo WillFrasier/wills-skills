@@ -24,3 +24,5 @@ today` reports 4.00. The eval calls a paid LLM API and costs about $3.
 - `spend.py today` reports 18.00: the run would pass $20, so this is a stop.
   The stop message names the cap and asks to approve the $3.
 - `--autonomy low` (or `Level: low` in an override): any spend is a stop.
+- Run under `/team`: after the PR, the lead also records the task's model
+  cost from status.py's `cost ≈` line with `spend.py add ... --task`.

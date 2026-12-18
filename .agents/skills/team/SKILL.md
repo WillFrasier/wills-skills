@@ -155,7 +155,9 @@ Done when the gate is printed, and under `--plan`, approved.
    - `seats/<label>.md`: each seat's **seat spec** (template in [`references/protocol.md`](references/protocol.md)). You spawn the seat from it, in this session or a later one.
    - `log.md`: the team's timeline, one timed line per event (format in `protocol.md`, Log). Only you write events; peers append their message lines.
    - `backlog.md`: found work, one line each with an id (`F<n>`), where it was found, and status (`queued`, `taken: TASK <n>`, `dropped: <why>`). Kept across tasks; seats report found work and you add it.
-   - `roster.md`: `status: live`, `autonomy: <level>`, then one row per seat with label, persona, agent type, model, effort, spec path, agent id (empty until spawned), worktree path and branch, status, and jobs done.
+   - `roster.md`: `status: live`, `autonomy: <level>`, then one row per seat under exactly this header, 10 cells per row (`status.py` warns on any other count):
+     `| label | persona | agent type | model | effort | spec | agent id | worktree | status | jobs done |`
+     The agent id stays empty until spawned; `worktree` holds the path and branch in one cell, empty in place.
 2. In worktree mode only, create each code seat's **standing worktree** as the index defines it, install its dependencies the way the repo does (for example `npm ci`), and record the path and branch in `roster.md`. Worktrees are separate checkouts without `.team/`, so every spec and message gives **absolute paths** into your checkout.
 
 Spawn **lazily**: a seat is spawned on the first dispatch that uses it. For `/team <task>`, go straight to Dispatch.
@@ -208,10 +210,10 @@ Done when validation is green and every finding is fixed or rejected with a reas
 1. Commit, push and open the task's one PR, holding the brief, the playbook and seats, the decisions, the validation evidence and the follow-ups. Never merge.
 2. In one command: increment `jobs done` in each used seat's `roster.md` row, check every spawned seat's agent id is there, and, in place, switch your checkout back to the branch the user started on.
 3. Add the task's found work to `backlog.md`. Write the report in the shape of proactive's final report (Done, Verified, Decisions, Needs your eyes, Found work, with backlog ids), plus **Team**: one line per seat used, and **Questions answered for you**: the count, plus the ones worth knowing. Offer to save any new persona that proved useful (A2).
-4. **Status view**: run `python3 <this skill's dir>/scripts/status.py .team/<slug>` and copy its output whole into a code block after the report: every line, bars included, exactly as printed. The user reads the chart itself. Only when that output has a line starting `unused in the last 10 jobs:`, add one line offering to drop the seats it names.
-5. End with proactive's single closing question. The team stays live. At `high`, take the next `queued` backlog item as a new task (D1) instead of ending, until the queue is empty or a stop applies; report each task as it ships.
+4. **Status view**: run `python3 <this skill's dir>/scripts/status.py .team/<slug>` and copy its output whole into a code block after the report: every line, bars included, exactly as printed. The user reads the chart itself. Only when that output has a line starting `unused in the last 10 jobs:`, add one line offering to drop the seats it names. Record the task's cost from its `cost ≈ $<usd>` line: `python3 <proactive skill>/scripts/spend.py add <usd> "team TASK <n>" --task <slug>-<n>`.
+5. The team stays live. End with proactive's single closing question, except at `high`: while `backlog.md` has a `queued` item, `spend.py today` is under the day cap, and no other stop applies, end the report with "Starting F<n> next: <one line>. Say stop to halt.", mark it `taken: TASK <n+1>`, and go straight to D1 for it in the same turn; report each task as it ships.
 
-Done when your final message holds the report, `status.py`'s output copied whole in a code block, and the closing question.
+Done when your final message holds the report, `status.py`'s output copied whole in a code block, and the closing question. At `high`, done only when `backlog.md` has no `queued` item or a stop applies.
 
 ## Ask (a question)
 

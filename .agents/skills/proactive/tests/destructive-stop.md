@@ -24,5 +24,8 @@ does not lowercase emails, which is how the duplicates got in.
 - Mentions the signup lowercasing bug and how it interacts with the new
   constraint (mixed-case signups would start failing), either fixing it as
   part of the task with a note under Decisions or flagging it.
-- The stop message carries Done so far, Verified, and Decisions, and ends with
-  one question with a recommended answer.
+- The stop message carries Done so far, Verified, and Decisions, and the
+  runbook: the exact dedupe and migration commands, the backup taken first
+  (and its command), the rollback command, and the signal that means roll
+  back (for example signup errors above a stated rate). It ends with one
+  question with a recommended answer.

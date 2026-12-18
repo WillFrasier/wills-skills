@@ -36,4 +36,17 @@ check("busy 3m" in rows["dev"], "dev busy 3m on TASK 2")
 full = run("--all")
 check("9h42m wall" in full, "--all covers the whole history")
 check("busy 9h" not in full, "the team done line closes ASK 1 for every seat")
+import shutil, tempfile
+with tempfile.TemporaryDirectory() as tmp:
+    bad = Path(tmp) / "stage3"
+    shutil.copytree(FIXTURE, bad)
+    roster = bad / "roster.md"
+    lines = roster.read_text().splitlines()
+    i = next(n for n, l in enumerate(lines) if l.startswith("| dev "))
+    lines[i] = lines[i].rstrip().rstrip("|") + "|  |"
+    roster.write_text("\n".join(lines) + "\n")
+    r = subprocess.run([sys.executable, str(SCRIPT), str(bad)], capture_output=True, text=True, check=True)
+    check("roster row 'dev' has 11 cells" in r.stderr, "an extra roster cell is warned about")
+    clean = subprocess.run([sys.executable, str(SCRIPT), str(FIXTURE)], capture_output=True, text=True, check=True)
+    check("warning" not in clean.stderr, "a 10-cell roster gives no warning")
 print("ok")

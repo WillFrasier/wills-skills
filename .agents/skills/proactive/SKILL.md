@@ -45,6 +45,7 @@ Use the stop message whenever any part of the task stays undone, including after
 1. What is blocked and which stop condition it hit.
 2. What you tried, if it is a "can't continue" stop.
 3. Any work that doesn't depend on the blocker and that you could pick up meanwhile.
+4. For a stop on production, a deploy or a migration, the **runbook**, so the user can say yes without asking anything back: the exact command to run; the checks before it (backup, staging or dry run, and their commands); the rollback command; and the signal that means roll back now (an error, a metric and its threshold, or a check that fails).
 
 End with one question and your recommended answer, e.g. "Should I apply the migration to prod after you take a backup, and fix the signup bug meanwhile? I recommend yes to both."
 
@@ -62,4 +63,4 @@ Keep it short:
 - **Needs your eyes**: what only the user's taste can check. Omit when empty.
 - **Found work**: anything outside the task you noticed, one line each. Omit the section when there is none.
 
-End the message to the user with exactly one question. At `high`, found work is already queued as the next task, so list it and ask only if the queue is empty. Otherwise, if there is found work, ask about all of it at once: "Want me to take on <found work> now, or as a separate change afterward?" Otherwise ask about the most likely next step, e.g. "Want me to add the same flag to the `export` command?"
+End the message to the user with exactly one question. At `high`, found work is already queued as the next task: when the queue has an item, end with "Starting F<n> next: <one line>. Say stop to halt." instead of a question, and start it in the same turn. Ask only once the queue is empty or a stop applies. Otherwise, if there is found work, ask about all of it at once: "Want me to take on <found work> now, or as a separate change afterward?" Otherwise ask about the most likely next step, e.g. "Want me to add the same flag to the `export` command?"

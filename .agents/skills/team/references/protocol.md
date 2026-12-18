@@ -39,8 +39,13 @@ browser, a rerun) before reporting it done.
 
 Consult an expert seat when a call needs a lens you lack: SendMessage to
 its agent id from <team folder>/roster.md, in the consult format in
-<path to this skill>/references/protocol.md ("Consults"). At most 3 per
-task. A consult answers; it never changes scope or contracts.
+<path to this skill>/references/protocol.md ("Consults"). A consult is
+required, before you commit the change, when your work touches auth,
+money, personal data or a migration and the roster has the matching
+expert (security, architect, release engineer), or when it changes a
+shared contract; list each required consult and its answer under
+Decisions. At most 3 per task. A consult answers; it never changes scope
+or contracts.
 
 Ask the lead (SendMessage to "main") when an answer would change scope, a
 contract, a file you don't own, or another seat's work, then keep working
@@ -113,7 +118,7 @@ Context: <one or two lines; paths to read if any>
 Answer from your lens in at most 5 lines, with evidence. Change no files.
 ```
 
-The expert answers by `SendMessage` back to the asker and logs one plain line (`<expert> -> <asker> | <answer in brief>`). The message lands at the recipient's next tool call; a long-running command it interrupts carries on in the background. A consult settles a call inside the asker's slice. A change to scope, contracts or another seat's files still goes to the lead.
+The expert answers by `SendMessage` back to the asker and logs one plain line (`<expert> -> <asker> | <answer in brief>`). The message lands at the recipient's next tool call; a long-running command it interrupts carries on in the background. A seat whose id is not live (finished in an earlier turn) still receives the message: `SendMessage` resumes it. If the send fails, ask the lead instead and keep working. A consult settles a call inside the asker's slice. A change to scope, contracts or another seat's files still goes to the lead.
 
 ## Ask message and relay
 

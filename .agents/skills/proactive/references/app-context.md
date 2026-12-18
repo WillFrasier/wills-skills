@@ -33,7 +33,8 @@ Hard stops (every stop condition below except Judgment) apply at every level.
 **Spend ledger.** Record every paid call or purchase, however small, with
 `python3 <proactive skill>/scripts/spend.py add <usd> "<what>"`, and check
 `spend.py today` before spending. Spend that would pass the task or day cap is a
-stop.
+stop. A team run also records each task's own model cost when it ships, so a
+long `high` queue stops at the day cap instead of running on.
 
 ## Stop conditions
 

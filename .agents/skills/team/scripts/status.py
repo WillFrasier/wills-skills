@@ -46,7 +46,9 @@ def read_roster(folder):
     seats = []
     for line in (folder / "roster.md").read_text().splitlines():
         cells = [c.strip() for c in line.strip().strip("|").split("|")]
-        if len(cells) >= 9 and cells[0] not in ("label", "") and not set(cells[0]) <= set("-: "):
+        if len(cells) >= 9 and cells[0] not in ("label", "seat", "") and not set(cells[0]) <= set("-: "):
+            if len(cells) != 10:
+                print(f"warning: roster row '{cells[0]}' has {len(cells)} cells, expected 10", file=sys.stderr)
             seats.append({"label": cells[0], "model": cells[3], "effort": cells[4],
                           "agent_id": cells[6], "status": cells[8]})
     return seats

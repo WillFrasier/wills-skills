@@ -2,6 +2,19 @@
 
 ## 2.0.0
 
+- Migrations, deploys and production config always run as Builder + critic
+  with a release-engineer critic, at any size or autonomy (playbooks index,
+  rule 0). The lead reads the chosen playbook file every time.
+- At `high` the report ends "Starting F<n> next … Say stop to halt." and the
+  next queued task starts in the same turn, until the queue is empty, a stop
+  applies, or the day's spend cap is reached.
+- The lead records each shipped task's cost in proactive's spend ledger.
+- Consults are required before committing work that touches auth, money,
+  personal data or a migration when the roster has the matching expert, or
+  that changes a shared contract. A finished seat still receives them.
+- `roster.md` has a fixed 10-cell header; `status.py` warns on a row with any
+  other count.
+- The end-user seat resizes to 1440 and 390 wide before judging a page.
 - Works by proactive 2.0: autonomy levels, predict-the-user buckets, user model.
 - `--autonomy low|med|high`, saved in `roster.md`. At `high`, found work in
   `backlog.md` is worked as a queue.

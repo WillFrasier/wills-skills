@@ -6,8 +6,9 @@ The lead reads this index down to **Rules every playbook obeys** (`sed -n '1,/^#
 
 ## Choosing a shape
 
-Answer the questions in order and take the first match:
+Answer the questions in order and take the first match. Then read the chosen playbook's file before the gate, every time, even for Solo.
 
+0. Does the task write a migration, deploy, or change production config or CI? Then it has one dominant risk at any size and autonomy: pick [`builder-critic.md`](builder-critic.md) with the release engineer as critic, chained after any shape below that also matches.
 1. Is the deliverable a decision, a finding, a recommendation, or a set of options rather than code? Then pick [`research.md`](research.md) for a broad question, [`decision.md`](decision.md) to choose between named options, [`proposal.md`](proposal.md) for a recommendation that must survive expert scrutiny (is this idea worth pursuing, a launch plan), or [`design-exploration.md`](design-exploration.md) for options.
 2. Is the cause unknown? Then pick [`investigation.md`](investigation.md).
 3. Is the deliverable a review of existing work? Then pick [`audit.md`](audit.md).
