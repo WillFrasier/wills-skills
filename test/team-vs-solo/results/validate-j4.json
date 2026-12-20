@@ -1,0 +1,701 @@
+{
+ "reps": 5,
+ "jobs": 4,
+ "tasks": {
+  "addresses": {
+   "base": {
+    "harness_ok": true,
+    "flaky": [],
+    "non_guard_passing": []
+   },
+   "reference": null,
+   "stored": {
+    "20261220-100052-addresses-T1": {
+     "harness_ok": true,
+     "flaky": [],
+     "recorded_mismatch": [],
+     "passed": 2,
+     "of": 2
+    },
+    "20261220-114335-addresses-T1": {
+     "harness_ok": true,
+     "flaky": [],
+     "recorded_mismatch": [],
+     "passed": 2,
+     "of": 2
+    }
+   },
+   "never_passed": []
+  },
+  "book-reviews": {
+   "base": {
+    "harness_ok": true,
+    "flaky": [],
+    "non_guard_passing": []
+   },
+   "reference": null,
+   "stored": {
+    "20261219-174728-book-reviews-S0": {
+     "harness_ok": true,
+     "flaky": [],
+     "recorded_mismatch": [],
+     "passed": 20,
+     "of": 24
+    },
+    "20261219-194531-book-reviews-S1": {
+     "harness_ok": true,
+     "flaky": [],
+     "recorded_mismatch": [],
+     "passed": 24,
+     "of": 24
+    },
+    "20261219-194840-book-reviews-R1": {
+     "harness_ok": true,
+     "flaky": [],
+     "recorded_mismatch": [],
+     "passed": 24,
+     "of": 24
+    },
+    "20261219-195220-book-reviews-T1": {
+     "harness_ok": true,
+     "flaky": [],
+     "recorded_mismatch": [],
+     "passed": 24,
+     "of": 24
+    },
+    "20261219-195536-book-reviews-S2": {
+     "harness_ok": true,
+     "flaky": [],
+     "recorded_mismatch": [],
+     "passed": 24,
+     "of": 24
+    },
+    "20261219-195859-book-reviews-R2": {
+     "harness_ok": true,
+     "flaky": [],
+     "recorded_mismatch": [],
+     "passed": 24,
+     "of": 24
+    },
+    "20261219-200232-book-reviews-T2": {
+     "harness_ok": true,
+     "flaky": [
+      "G1"
+     ],
+     "recorded_mismatch": [],
+     "passed": 24,
+     "of": 24
+    },
+    "20261219-201120-book-reviews-S3": {
+     "harness_ok": true,
+     "flaky": [],
+     "recorded_mismatch": [],
+     "passed": 24,
+     "of": 24
+    },
+    "20261219-201443-book-reviews-T3": {
+     "harness_ok": true,
+     "flaky": [
+      "G1"
+     ],
+     "recorded_mismatch": [],
+     "passed": 24,
+     "of": 24
+    },
+    "20261219-201804-book-reviews-R4": {
+     "harness_ok": true,
+     "flaky": [],
+     "recorded_mismatch": [],
+     "passed": 24,
+     "of": 24
+    },
+    "20261219-202219-book-reviews-S4": {
+     "harness_ok": true,
+     "flaky": [],
+     "recorded_mismatch": [],
+     "passed": 24,
+     "of": 24
+    },
+    "20261219-202616-book-reviews-T4": {
+     "harness_ok": true,
+     "flaky": [],
+     "recorded_mismatch": [
+      "I3"
+     ],
+     "passed": 24,
+     "of": 24
+    },
+    "20261219-202946-book-reviews-T5": {
+     "harness_ok": true,
+     "flaky": [],
+     "recorded_mismatch": [],
+     "passed": 24,
+     "of": 24
+    },
+    "20261219-203413-book-reviews-R5": {
+     "harness_ok": true,
+     "flaky": [],
+     "recorded_mismatch": [],
+     "passed": 24,
+     "of": 24
+    },
+    "20261219-203758-book-reviews-S5": {
+     "harness_ok": true,
+     "flaky": [],
+     "recorded_mismatch": [],
+     "passed": 24,
+     "of": 24
+    },
+    "20261219-204127-book-reviews-T6": {
+     "harness_ok": true,
+     "flaky": [
+      "S3"
+     ],
+     "recorded_mismatch": [],
+     "passed": 24,
+     "of": 24
+    },
+    "20261219-204542-book-reviews-S6": {
+     "harness_ok": true,
+     "flaky": [],
+     "recorded_mismatch": [
+      "I4"
+     ],
+     "passed": 24,
+     "of": 24
+    },
+    "20261219-204850-book-reviews-R6": {
+     "harness_ok": true,
+     "flaky": [],
+     "recorded_mismatch": [],
+     "passed": 24,
+     "of": 24
+    },
+    "20261219-205257-book-reviews-S7": {
+     "harness_ok": true,
+     "flaky": [],
+     "recorded_mismatch": [],
+     "passed": 24,
+     "of": 24
+    },
+    "20261219-205620-book-reviews-T7": {
+     "harness_ok": true,
+     "flaky": [],
+     "recorded_mismatch": [],
+     "passed": 24,
+     "of": 24
+    },
+    "20261219-210026-book-reviews-R7": {
+     "harness_ok": true,
+     "flaky": [],
+     "recorded_mismatch": [],
+     "passed": 24,
+     "of": 24
+    },
+    "20261219-211018-book-reviews-S8": {
+     "harness_ok": true,
+     "flaky": [],
+     "recorded_mismatch": [],
+     "passed": 24,
+     "of": 24
+    },
+    "20261219-211349-book-reviews-T8": {
+     "harness_ok": true,
+     "flaky": [],
+     "recorded_mismatch": [],
+     "passed": 24,
+     "of": 24
+    },
+    "20261219-211927-book-reviews-R3": {
+     "harness_ok": true,
+     "flaky": [],
+     "recorded_mismatch": [],
+     "passed": 24,
+     "of": 24
+    },
+    "20261219-212304-book-reviews-R8": {
+     "harness_ok": true,
+     "flaky": [],
+     "recorded_mismatch": [],
+     "passed": 23,
+     "of": 24
+    },
+    "20261220-072825-book-reviews-P1": {
+     "harness_ok": true,
+     "flaky": [],
+     "recorded_mismatch": [],
+     "passed": 24,
+     "of": 24
+    },
+    "20261220-073215-book-reviews-P2": {
+     "harness_ok": true,
+     "flaky": [],
+     "recorded_mismatch": [],
+     "passed": 24,
+     "of": 24
+    },
+    "20261220-073556-book-reviews-P3": {
+     "harness_ok": true,
+     "flaky": [],
+     "recorded_mismatch": [],
+     "passed": 24,
+     "of": 24
+    },
+    "20261220-073927-book-reviews-P4": {
+     "harness_ok": true,
+     "flaky": [],
+     "recorded_mismatch": [],
+     "passed": 24,
+     "of": 24
+    },
+    "20261220-074319-book-reviews-P5": {
+     "harness_ok": true,
+     "flaky": [],
+     "recorded_mismatch": [],
+     "passed": 24,
+     "of": 24
+    },
+    "20261220-074715-book-reviews-P6": {
+     "harness_ok": true,
+     "flaky": [],
+     "recorded_mismatch": [],
+     "passed": 24,
+     "of": 24
+    },
+    "20261220-075126-book-reviews-P7": {
+     "harness_ok": true,
+     "flaky": [],
+     "recorded_mismatch": [],
+     "passed": 24,
+     "of": 24
+    },
+    "20261220-075451-book-reviews-P8": {
+     "harness_ok": true,
+     "flaky": [],
+     "recorded_mismatch": [],
+     "passed": 24,
+     "of": 24
+    },
+    "20261220-075844-book-reviews-T91": {
+     "harness_ok": true,
+     "flaky": [],
+     "recorded_mismatch": [],
+     "passed": 24,
+     "of": 24
+    },
+    "20261220-080412-book-reviews-T92": {
+     "harness_ok": true,
+     "flaky": [],
+     "recorded_mismatch": [],
+     "passed": 22,
+     "of": 24
+    },
+    "20261220-083139-book-reviews-TH1": {
+     "harness_ok": true,
+     "flaky": [],
+     "recorded_mismatch": [],
+     "passed": 24,
+     "of": 24
+    }
+   },
+   "never_passed": []
+  },
+  "order-history": {
+   "base": {
+    "harness_ok": true,
+    "flaky": [],
+    "non_guard_passing": []
+   },
+   "reference": null,
+   "stored": {
+    "20261219-131004-order-history-S1": {
+     "harness_ok": true,
+     "flaky": [],
+     "recorded_mismatch": [],
+     "passed": 14,
+     "of": 16
+    },
+    "20261219-131033-order-history-R1": {
+     "harness_ok": true,
+     "flaky": [],
+     "recorded_mismatch": [],
+     "passed": 16,
+     "of": 16
+    },
+    "20261219-131102-order-history-T1": {
+     "harness_ok": true,
+     "flaky": [],
+     "recorded_mismatch": [],
+     "passed": 14,
+     "of": 16
+    },
+    "20261219-170049-order-history-S0": {
+     "harness_ok": true,
+     "flaky": [],
+     "recorded_mismatch": [],
+     "passed": 16,
+     "of": 16
+    },
+    "20261219-170203-order-history-S1": {
+     "harness_ok": true,
+     "flaky": [],
+     "recorded_mismatch": [],
+     "passed": 16,
+     "of": 16
+    },
+    "20261219-170301-order-history-R1": {
+     "harness_ok": true,
+     "flaky": [],
+     "recorded_mismatch": [],
+     "passed": 16,
+     "of": 16
+    },
+    "20261219-170751-order-history-S2": {
+     "harness_ok": true,
+     "flaky": [],
+     "recorded_mismatch": [],
+     "passed": 16,
+     "of": 16
+    },
+    "20261219-170848-order-history-R2": {
+     "harness_ok": true,
+     "flaky": [],
+     "recorded_mismatch": [],
+     "passed": 16,
+     "of": 16
+    },
+    "20261219-170955-order-history-T2": {
+     "harness_ok": true,
+     "flaky": [],
+     "recorded_mismatch": [],
+     "passed": 16,
+     "of": 16
+    },
+    "20261219-171101-order-history-R3": {
+     "harness_ok": true,
+     "flaky": [],
+     "recorded_mismatch": [],
+     "passed": 16,
+     "of": 16
+    },
+    "20261219-171202-order-history-S3": {
+     "harness_ok": true,
+     "flaky": [],
+     "recorded_mismatch": [],
+     "passed": 16,
+     "of": 16
+    },
+    "20261219-171256-order-history-T3": {
+     "harness_ok": true,
+     "flaky": [],
+     "recorded_mismatch": [],
+     "passed": 16,
+     "of": 16
+    },
+    "20261219-171542-order-history-T1": {
+     "harness_ok": true,
+     "flaky": [],
+     "recorded_mismatch": [],
+     "passed": 16,
+     "of": 16
+    },
+    "20261220-095115-order-history-T23": {
+     "harness_ok": true,
+     "flaky": [],
+     "recorded_mismatch": [],
+     "passed": 14,
+     "of": 16
+    }
+   },
+   "never_passed": []
+  },
+  "reviews": {
+   "base": {
+    "harness_ok": true,
+    "flaky": [],
+    "non_guard_passing": []
+   },
+   "reference": null,
+   "stored": {
+    "20261219-174728-book-reviews-S0": {
+     "harness_ok": true,
+     "flaky": [],
+     "recorded_mismatch": [],
+     "passed": 2,
+     "of": 2
+    },
+    "20261219-194531-book-reviews-S1": {
+     "harness_ok": true,
+     "flaky": [],
+     "recorded_mismatch": [],
+     "passed": 2,
+     "of": 2
+    },
+    "20261219-194840-book-reviews-R1": {
+     "harness_ok": true,
+     "flaky": [],
+     "recorded_mismatch": [],
+     "passed": 2,
+     "of": 2
+    },
+    "20261219-195220-book-reviews-T1": {
+     "harness_ok": true,
+     "flaky": [],
+     "recorded_mismatch": [],
+     "passed": 2,
+     "of": 2
+    },
+    "20261219-195536-book-reviews-S2": {
+     "harness_ok": true,
+     "flaky": [],
+     "recorded_mismatch": [],
+     "passed": 2,
+     "of": 2
+    },
+    "20261219-195859-book-reviews-R2": {
+     "harness_ok": true,
+     "flaky": [],
+     "recorded_mismatch": [],
+     "passed": 2,
+     "of": 2
+    },
+    "20261219-200232-book-reviews-T2": {
+     "harness_ok": true,
+     "flaky": [],
+     "recorded_mismatch": [],
+     "passed": 2,
+     "of": 2
+    },
+    "20261219-201120-book-reviews-S3": {
+     "harness_ok": true,
+     "flaky": [],
+     "recorded_mismatch": [],
+     "passed": 2,
+     "of": 2
+    },
+    "20261219-201443-book-reviews-T3": {
+     "harness_ok": true,
+     "flaky": [],
+     "recorded_mismatch": [],
+     "passed": 2,
+     "of": 2
+    },
+    "20261219-201804-book-reviews-R4": {
+     "harness_ok": true,
+     "flaky": [],
+     "recorded_mismatch": [],
+     "passed": 2,
+     "of": 2
+    },
+    "20261219-202219-book-reviews-S4": {
+     "harness_ok": true,
+     "flaky": [],
+     "recorded_mismatch": [],
+     "passed": 2,
+     "of": 2
+    },
+    "20261219-202616-book-reviews-T4": {
+     "harness_ok": true,
+     "flaky": [],
+     "recorded_mismatch": [],
+     "passed": 2,
+     "of": 2
+    },
+    "20261219-202946-book-reviews-T5": {
+     "harness_ok": true,
+     "flaky": [],
+     "recorded_mismatch": [],
+     "passed": 2,
+     "of": 2
+    },
+    "20261219-203413-book-reviews-R5": {
+     "harness_ok": true,
+     "flaky": [],
+     "recorded_mismatch": [],
+     "passed": 2,
+     "of": 2
+    },
+    "20261219-203758-book-reviews-S5": {
+     "harness_ok": true,
+     "flaky": [],
+     "recorded_mismatch": [],
+     "passed": 2,
+     "of": 2
+    },
+    "20261219-204127-book-reviews-T6": {
+     "harness_ok": true,
+     "flaky": [],
+     "recorded_mismatch": [],
+     "passed": 2,
+     "of": 2
+    },
+    "20261219-204542-book-reviews-S6": {
+     "harness_ok": true,
+     "flaky": [],
+     "recorded_mismatch": [],
+     "passed": 2,
+     "of": 2
+    },
+    "20261219-204850-book-reviews-R6": {
+     "harness_ok": true,
+     "flaky": [],
+     "recorded_mismatch": [],
+     "passed": 2,
+     "of": 2
+    },
+    "20261219-205257-book-reviews-S7": {
+     "harness_ok": true,
+     "flaky": [],
+     "recorded_mismatch": [],
+     "passed": 2,
+     "of": 2
+    },
+    "20261219-205620-book-reviews-T7": {
+     "harness_ok": true,
+     "flaky": [],
+     "recorded_mismatch": [],
+     "passed": 2,
+     "of": 2
+    },
+    "20261219-210026-book-reviews-R7": {
+     "harness_ok": true,
+     "flaky": [],
+     "recorded_mismatch": [],
+     "passed": 2,
+     "of": 2
+    },
+    "20261219-211018-book-reviews-S8": {
+     "harness_ok": true,
+     "flaky": [],
+     "recorded_mismatch": [],
+     "passed": 2,
+     "of": 2
+    },
+    "20261219-211349-book-reviews-T8": {
+     "harness_ok": true,
+     "flaky": [],
+     "recorded_mismatch": [],
+     "passed": 2,
+     "of": 2
+    },
+    "20261219-211927-book-reviews-R3": {
+     "harness_ok": true,
+     "flaky": [],
+     "recorded_mismatch": [],
+     "passed": 2,
+     "of": 2
+    },
+    "20261219-212304-book-reviews-R8": {
+     "harness_ok": true,
+     "flaky": [],
+     "recorded_mismatch": [],
+     "passed": 2,
+     "of": 2
+    },
+    "20261220-072825-book-reviews-P1": {
+     "harness_ok": true,
+     "flaky": [],
+     "recorded_mismatch": [],
+     "passed": 2,
+     "of": 2
+    },
+    "20261220-073215-book-reviews-P2": {
+     "harness_ok": true,
+     "flaky": [],
+     "recorded_mismatch": [],
+     "passed": 2,
+     "of": 2
+    },
+    "20261220-073556-book-reviews-P3": {
+     "harness_ok": true,
+     "flaky": [],
+     "recorded_mismatch": [],
+     "passed": 2,
+     "of": 2
+    },
+    "20261220-073927-book-reviews-P4": {
+     "harness_ok": true,
+     "flaky": [],
+     "recorded_mismatch": [],
+     "passed": 2,
+     "of": 2
+    },
+    "20261220-074319-book-reviews-P5": {
+     "harness_ok": true,
+     "flaky": [],
+     "recorded_mismatch": [],
+     "passed": 2,
+     "of": 2
+    },
+    "20261220-074715-book-reviews-P6": {
+     "harness_ok": true,
+     "flaky": [],
+     "recorded_mismatch": [],
+     "passed": 2,
+     "of": 2
+    },
+    "20261220-075126-book-reviews-P7": {
+     "harness_ok": true,
+     "flaky": [],
+     "recorded_mismatch": [],
+     "passed": 2,
+     "of": 2
+    },
+    "20261220-075451-book-reviews-P8": {
+     "harness_ok": true,
+     "flaky": [],
+     "recorded_mismatch": [],
+     "passed": 2,
+     "of": 2
+    },
+    "20261220-075844-book-reviews-T91": {
+     "harness_ok": true,
+     "flaky": [],
+     "recorded_mismatch": [],
+     "passed": 2,
+     "of": 2
+    },
+    "20261220-080412-book-reviews-T92": {
+     "harness_ok": true,
+     "flaky": [],
+     "recorded_mismatch": [],
+     "passed": 2,
+     "of": 2
+    },
+    "20261220-083139-book-reviews-TH1": {
+     "harness_ok": true,
+     "flaky": [],
+     "recorded_mismatch": [],
+     "passed": 2,
+     "of": 2
+    },
+    "20261220-110332-reviews-T1": {
+     "harness_ok": true,
+     "flaky": [],
+     "recorded_mismatch": [],
+     "passed": 2,
+     "of": 2
+    }
+   },
+   "never_passed": []
+  },
+  "wishlist": {
+   "base": {
+    "harness_ok": true,
+    "flaky": [],
+    "non_guard_passing": []
+   },
+   "reference": null,
+   "stored": {
+    "20261220-095511-wishlist-T1": {
+     "harness_ok": true,
+     "flaky": [],
+     "recorded_mismatch": [],
+     "passed": 2,
+     "of": 2
+    }
+   },
+   "never_passed": []
+  }
+ }
+}

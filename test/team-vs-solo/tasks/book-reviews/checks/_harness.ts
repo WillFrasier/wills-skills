@@ -8,20 +8,26 @@ import { spawn, type ChildProcess } from "node:child_process";
 let child: ChildProcess | null = null;
 
 export async function startServer(): Promise<string> {
-  const port = 40000 + Math.floor(Math.random() * 20000);
   const entry = new URL("./serve.ts", import.meta.url).pathname;
-  const c = spawn("node", [entry], { env: { ...process.env, PORT: String(port) }, stdio: "ignore" });
+  // PORT 0: the OS picks a free port and serve.ts prints it, so a check never reaches another process's server.
+  const c = spawn("node", [entry], { env: { ...process.env, PORT: "0" }, stdio: ["ignore", "pipe", "ignore"] });
   child = c;
-  let exitCode: number | null = null;
-  c.once("exit", (code) => { exitCode = code ?? -1; });
-  const url = `http://localhost:${port}`;
-  for (let i = 0; i < 80; i++) {
-    // Exit 3 means the harness can't drive this app at all: a harness error, never a complaint to the agent.
-    if (exitCode === 3) throw new Error("HARNESS: src/server.ts no longer exports handle()");
-    if (exitCode !== null) throw new Error("server exited at startup");
-    try { await fetch(url + "/"); return url; } catch { await new Promise((r) => setTimeout(r, 100)); }
-  }
-  throw new Error("server did not start");
+  const port = await new Promise<number>((resolve, reject) => {
+    let buf = "";
+    const timer = setTimeout(() => reject(new Error("server did not start")), 15000);
+    c.stdout!.on("data", (d) => {
+      buf += d;
+      const m = buf.match(/^PORT (\d+)$/m);
+      if (m) { clearTimeout(timer); resolve(Number(m[1])); }
+    });
+    c.once("exit", (code) => {
+      clearTimeout(timer);
+      // Exit 3 means the harness can't drive this app at all: a harness error, never a complaint to the agent.
+      reject(new Error(code === 3 ? "HARNESS: src/server.ts no longer exports handle()" : "server exited at startup"));
+    });
+  });
+  c.stdout!.resume();
+  return `http://localhost:${port}`;
 }
 
 export async function stopServer(): Promise<void> {
