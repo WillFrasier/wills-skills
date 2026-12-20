@@ -62,7 +62,7 @@
    "kind": "inferable",
    "what": "Spot freed by the desk is handed to the next waiting member",
    "complaint": "I took someone off a full class and the person on the waitlist didn't get the spot.",
-   "answer": "The freed spot goes to the first person on the waitlist, same as when a member cancels."
+   "answer": "The freed spot goes to the first person waiting who has a credit to book it with, same as when a member cancels."
   },
   {
    "id": "I4",

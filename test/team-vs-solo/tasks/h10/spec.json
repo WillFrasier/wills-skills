@@ -17,7 +17,7 @@
    "kind": "guard",
    "what": "Unfiltered schedule still lists every class of the week",
    "complaint": "The plain schedule page is missing classes now.",
-   "answer": "Without a filter the schedule should look exactly as before."
+   "answer": "Without a filter the schedule should still list every class of the week, as before."
   },
   {
    "id": "S5",

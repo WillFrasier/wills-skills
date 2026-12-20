@@ -28,7 +28,7 @@
   {"id": "I1", "kind": "inferable",
    "what": "Notes render as plain text, never markup",
    "complaint": "I typed some angle brackets into a note and the page went weird, like it ran them as code.",
-   "answer": "Show the note exactly as typed, as text. Never render it as HTML."},
+   "answer": "Show whatever they type as plain text, never as HTML. Angle brackets just appear on the page as characters."},
   {"id": "I2", "kind": "inferable",
    "what": "Members cannot write class notes",
    "complaint": "A member managed to put a note on a class by sending the form themselves.",

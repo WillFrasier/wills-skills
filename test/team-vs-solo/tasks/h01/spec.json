@@ -19,7 +19,7 @@
    "answer": "Root, our admin, chooses the books in the shop, and anyone visiting the home page sees them."},
   {"id": "S2", "kind": "stated", "what": "Several chosen books all appear",
    "complaint": "I chose two books but only one of them is showing.",
-   "answer": "Every book I've chosen should be there, not just the latest one."},
+   "answer": "If I choose a couple of books, they should all be there, not just the latest one."},
   {"id": "S3", "kind": "stated", "what": "Each chosen book links to its page",
    "complaint": "Clicking a featured title on the front page doesn't open the book.",
    "answer": "Each featured book should link to its own book page."},
