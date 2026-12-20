@@ -24,10 +24,11 @@ cfg = tier.load()
 check([t[0] for t in cfg["tiers"]] == ["light", "standard", "deep"], f"tiers lowest first: {cfg['tiers']}")
 check(sorted(cfg["signals"]) == ["D1", "D2", "D3", "D4", "U1", "U2", "U3", "U4", "U5"], f"signals: {sorted(cfg['signals'])}")
 check(all(cfg["signals"].values()), "every signal has text")
-check(cfg["floors"] == {"code-reviewer": "standard", "security": "standard", "release-engineer": "standard"},
-      f"floors: {cfg['floors']}")
+check(cfg["floors"] == {"code-reviewer": "standard", "security": "standard", "release-engineer": "standard",
+                        "critic": "standard"}, f"floors: {cfg['floors']}")
 personas = {p.stem for p in (SKILL / "references" / "personas").glob("*.md")}
-check(set(cfg["floors"]) <= personas, "every floor names a real persona")
+labels = set(re.findall(r"^\| `([a-z-]+)` \|", "".join(p.read_text() for p in (SKILL / "references" / "playbooks").glob("*.md")), re.M))
+check(set(cfg["floors"]) <= personas | labels, f"every floor names a real persona or seat label: {set(cfg['floors']) - personas - labels}")
 names = {t[0] for t in cfg["tiers"]}
 check(all(t in names for t in cfg["floors"].values()), "every floor is a real tier")
 
@@ -48,8 +49,8 @@ for pb in sorted((SKILL / "references" / "playbooks").glob("*.md")):
         check(cell in names or cell.startswith("("), f"{pb.name}: seat {cells[0]} has tier {cell!r}")
 
 
-def c(base, sigs, persona=None):
-    r = tier.compute(base, sigs, persona, cfg)
+def c(base, sigs, persona=None, seat=None):
+    r = tier.compute(base, sigs, persona, cfg, seat)
     return r["tier"], r["model"], r["effort"]
 
 
@@ -62,6 +63,9 @@ check(c("light", ["U1", "U2", "U3", "U4", "U5"]) == ("deep", "sonnet", "xhigh"),
 check(c("light", ["D1", "D2"]) == ("light", "haiku", "low"), "never below the lowest tier")
 check(c("deep", ["D1", "D2", "D4"], "code-reviewer") == ("standard", "sonnet", "medium"), "floor holds for code-reviewer")
 check(c("deep", ["D1", "D2", "D4"], "developer") == ("light", "haiku", "low"), "no floor for developer")
+check(c("deep", ["D1", "D2", "D4"], "ux-designer", "critic") == ("standard", "sonnet", "medium"), "critic seat floor, any persona")
+check(c("deep", ["D1", "D2", "D4"], "Security (critic)") == ("standard", "sonnet", "medium"), "floor matches the leading persona name")
+check(c("standard", ["D3", "D3"]) == ("light", "haiku", "low"), "a repeated signal counts once")
 for bad in (("huge", []), ("standard", ["U9"])):
     try:
         tier.compute(*bad, cfg=cfg)

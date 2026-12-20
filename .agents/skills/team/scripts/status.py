@@ -101,7 +101,7 @@ def tier_check(seat):
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import tier
     try:
-        r = tier.compute(seat["base"], seat["signals"], seat["persona"])
+        r = tier.compute(seat["base"], seat["signals"], seat["persona"], seat=seat["label"])
     except ValueError as e:
         return {"ok": False, "note": str(e)}
     ok = (r["model"], r["effort"]) == (seat["model"], seat["effort"])

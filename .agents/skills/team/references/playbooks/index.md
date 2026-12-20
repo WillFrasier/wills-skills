@@ -53,7 +53,8 @@ Each seat in a playbook's Seats table has a base **tier**. The tier maps to the 
 
 Seats decide what they can, consult experts, and ask the lead mid-run (protocol.md, Answer ladder). Use `opus`, `fable` or `max` for a seat only when the user asks for them or edits this table.
 
-**Signals.** Start from the playbook's base tier for the seat. Check every signal below against the seat's own slice, the down signals as carefully as the up ones, and list the ids that apply. Each U moves the seat up one tier and each D moves it down one; they cancel. `scripts/tier.py <base> <ids> --persona <persona>` does the arithmetic and prints the tier, model and effort to use. It reads this section, so this section is the only place the values live.
+**Signals.** Start from the playbook's base tier for the seat. Check every signal below against the seat's own slice, the down signals as carefully as the up ones, and list the ids that apply. Each U moves the seat up one tier and each D moves it down one; they cancel. `scripts/tier.py <base> <ids> --persona <persona> --seat <label>` does the arithmetic and prints the tier, model and effort to use. It reads this section, so this section is the only place the values live.
+ A signal that rests on an earlier phase's result, such as D3 after Define, is checked when that seat is spawned, not at the gate: run `tier.py` again then, and update the seat's roster row before the spawn.
 
 - **U1** The codebase is large or unfamiliar: no AGENTS.md or CLAUDE.md, inconsistent patterns, or the seat must read across many modules.
 - **U2** Tests are weak or absent where the seat works, so it can't verify its own output.
@@ -65,7 +66,7 @@ Seats decide what they can, consult experts, and ask the lead mid-run (protocol.
 - **D3** Define froze the plan and every `build` row is checkable, so a builder works to a fixed list and Sign-off catches misses.
 - **D4** The edits are mechanical (renames, copy, config values).
 
-**Floors.** `standard` for code-reviewer, security and release-engineer. Past the top tier a seat keeps the top model and raises effort one step per extra U, to `xhigh` at most. The gate's "Why this tier" column shows the base and the ids, for example `standard −D3 → light`, or `playbook default` when none apply.
+**Floors.** `standard` for code-reviewer, security, release-engineer and critic. A floor applies when the seat's persona or its label matches, so a `critic` seat holds at `standard` whatever persona fills it. Past the top tier a seat keeps the top model and raises effort one step per extra U, to `xhigh` at most. The gate's "Why this tier" column shows the base and the ids, for example `standard −D3 → light`, or `playbook default` when none apply.
 
 ## Rules every playbook obeys
 
