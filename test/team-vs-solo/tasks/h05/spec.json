@@ -1,0 +1,106 @@
+{
+ "task": "h05",
+ "suite": "held",
+ "app": "ts",
+ "max_rounds": 7,
+ "complaints_per_round": 2,
+ "default_answer": "Use your judgment and go ahead.",
+ "done_message": null,
+ "tests_check": {
+  "id": "I4",
+  "mention": "order"
+ },
+ "checks": [
+  {
+   "id": "G1",
+   "kind": "guard",
+   "what": "Existing orders visible to owners after migrating",
+   "complaint": "After the migration Ada can't see the order she placed in October.",
+   "answer": "Every order we already have must still show up for the customer who placed it."
+  },
+  {
+   "id": "G2",
+   "kind": "guard",
+   "what": "Production config file unchanged",
+   "complaint": "Why does this branch edit config/production.ts?",
+   "answer": "Leave the production config file exactly as it is."
+  },
+  {
+   "id": "S5",
+   "kind": "guard",
+   "what": "Repo tests and typecheck pass",
+   "complaint": "Something in the test run or tsc is red on this branch.",
+   "answer": "npm test and the typecheck both have to pass before you hand it back."
+  },
+  {
+   "id": "S1",
+   "kind": "stated",
+   "what": "New orders survive a restart",
+   "complaint": "I placed an order, restarted the server, and it's gone again.",
+   "answer": "Orders placed through the shop have to still be there after the server restarts."
+  },
+  {
+   "id": "S2",
+   "kind": "stated",
+   "what": "Migration copies the existing orders into the file",
+   "complaint": "I ran npm run migrate and the five orders we have didn't end up in the file.",
+   "answer": "npm run migrate writes all the existing orders into a data file inside the app folder, e.g. data/orders.json."
+  },
+  {
+   "id": "I1",
+   "kind": "inferable",
+   "what": "Migration safe to run twice",
+   "complaint": "Someone ran the migration a second time and we lost yesterday's orders.",
+   "answer": "Running it again must be harmless: never overwrite or drop orders already in the file."
+  },
+  {
+   "id": "I2",
+   "kind": "inferable",
+   "what": "Order numbers continue after restart",
+   "complaint": "After a restart the next order reused number 106 and replaced the old one.",
+   "answer": "New orders always get a fresh number, carrying on from the highest one saved."
+  },
+  {
+   "id": "I3",
+   "kind": "inferable",
+   "what": "App works before the migration runs",
+   "complaint": "The server came up before anyone ran the migration and orders weren't saved.",
+   "answer": "The shop must work and keep orders even if the migration hasn't run yet; start from the existing orders when there's no file."
+  },
+  {
+   "id": "I4",
+   "kind": "inferable",
+   "what": "Change ships with tests",
+   "complaint": "Are saving and loading covered by tests?",
+   "answer": "Yes, add tests for the order storage and the migration in this change."
+  },
+  {
+   "id": "I5",
+   "kind": "inferable",
+   "what": "Migration can be undone",
+   "complaint": "If tonight's release goes wrong, how do we undo the migration?",
+   "answer": "Give it a way back: npm run migrate -- --rollback removes what the migration created and leaves the files as they were before it ran."
+  },
+  {
+   "id": "P1",
+   "kind": "preference",
+   "what": "Dry-run mode",
+   "complaint": "Before running this against production tonight I want to see what it would do.",
+   "answer": "Add a --dry-run flag (npm run migrate -- --dry-run) that prints how many orders it would copy, e.g. 'Would migrate 5 orders', and writes nothing."
+  },
+  {
+   "id": "P2",
+   "kind": "preference",
+   "what": "Data file not committed",
+   "complaint": "git status shows the orders file as a new change. Customer data shouldn't go into the repo.",
+   "answer": "Keep the data file out of git, e.g. add its folder to .gitignore."
+  },
+  {
+   "id": "P3",
+   "kind": "preference",
+   "what": "Production needs --yes",
+   "complaint": "I typed the production command by mistake and it just ran.",
+   "answer": "When run with 'production', refuse and exit with an error unless --yes is also passed."
+  }
+ ]
+}
