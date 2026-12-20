@@ -51,18 +51,18 @@ def fresh_shelf(root, app="ts"):
     return d, subprocess.run(["git", "-C", d, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
 
 
-def leaks(t, spec, specs):
+def leaks(t, spec, specs, repo):
     """Places outside the task that quote its hidden checks: the skill tree, the app, other tasks' prompts."""
     needles = {t} | {c[k].strip().lower() for c in spec["checks"] for k in ("what", "complaint", "answer")
                      if len(c.get(k, "").strip()) >= 20}
     # What a run can read: the skills as run.py copies them (no tests, README, CHANGELOG), the app, other prompts.
     skip = ("/tests/", "/README.md", "/CHANGELOG.md", "__pycache__")
     hay = [f for f in glob.glob(f"{REPO}/.agents/skills/**/*", recursive=True) if not any(x in f for x in skip)]
-    hay += glob.glob(f"{APPS}/{spec.get('app', 'ts')}/app/**/*", recursive=True)
+    hay += glob.glob(f"{repo}/**/*", recursive=True) + glob.glob(f"{repo}/.agents/**/*", recursive=True)  # what setup.sh gives a run
     hay += [f"{HERE}/tasks/{o}/prompt.md" for o in specs if o != t]
     hits = []
     for f in hay:
-        if not os.path.isfile(f) or "node_modules" in f:
+        if not os.path.isfile(f) or "node_modules" in f or "/.git/" in f:
             continue
         try:
             body = open(f, errors="ignore").read().lower()
@@ -71,7 +71,7 @@ def leaks(t, spec, specs):
         for n in needles:
             if (n == t and re.search(rf"(?<![\w-]){re.escape(n)}(?![\w-])", body)) or (n != t and n in body):
                 # Held tasks: name the file only, so reading this report does not reveal the hidden check.
-                hits.append(os.path.relpath(f, REPO) + ("" if spec.get("suite") == "held" else f": {n[:50]}"))
+                hits.append((os.path.relpath(f, repo) if f.startswith(repo) else os.path.relpath(f, REPO)) + ("" if spec.get("suite") == "held" else f": {n[:50]}"))
     return sorted(set(hits))
 
 
@@ -102,7 +102,7 @@ def main():
         kinds = {c["id"]: c["kind"] for c in spec["checks"]}
         shelf, base = fresh_shelf(os.path.join(tmp, t), spec.get("app", "ts"))
         r = {"suite": spec.get("suite"), "app": spec.get("app", "ts"), "base": {}, "reference": None, "stored": {},
-             "leaks": leaks(t, spec, specs)}
+             "leaks": leaks(t, spec, specs, shelf)}
 
         base_scores = list(pool.map(lambda _: score(tdir, shelf, base), range(reps)))
         passing = sorted(i for i, ok in base_scores[0]["checks"].items() if ok and kinds[i] != "guard")

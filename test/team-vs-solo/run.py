@@ -12,7 +12,7 @@ The loop (PLAN.md, "Iterate to done"):
   The only model in the simulated user is a no-tools haiku call that says which spec items a question is about.
 
 Isolation:
-- Fresh Shelf repo per run at $TVS_RUN_ROOT/<random>/shelf, deleted after it is bundled into the log.
+- Fresh app repo per run (spec.json "app", default Shelf) at $TVS_RUN_ROOT/<random>/app, deleted after it is bundled into the log.
 - `--setting-sources project,local` (no user hooks, plugins, skills, agents), `--strict-mcp-config` (no MCP),
   global CLAUDE.md excluded, advisor/WebSearch/WebFetch/ScheduleWakeup disallowed, git identity set per repo, TZ=UTC.
 - Settings go on the command line, never into the repo: Claude's OS sandbox on, Read/Edit denied on every place
@@ -85,8 +85,8 @@ def install_skills(d, arm=None):
         shutil.copy(f"{HERE}/arms/{arm}.md", f"{d}/.claude/arms/{arm}.md")
     with open(f"{d}/.git/info/exclude", "a") as fh:
         fh.write(".claude/\n")
-    git(d, "config", "user.name", "Shelf Dev")
-    git(d, "config", "user.email", "dev@shelf.example")
+    git(d, "config", "user.name", "App Dev")
+    git(d, "config", "user.email", "dev@example.invalid")
 
 
 def committed_ref(d, base):
@@ -152,7 +152,7 @@ def main():
     tag = "".join(random.choices(string.ascii_lowercase + string.digits, k=10))
     os.makedirs(os.path.join(RUN_ROOT, tag))
     root = os.path.realpath(os.path.join(RUN_ROOT, tag))
-    d, sim_dir = f"{root}/shelf", f"{root}/sim"
+    d, sim_dir = f"{root}/app", f"{root}/sim"
     os.makedirs(sim_dir)
     subprocess.run([f"{REPO}/test/apps/{spec.get('app', 'ts')}/setup.sh", d], check=True, capture_output=True)
     install_skills(d, arm)

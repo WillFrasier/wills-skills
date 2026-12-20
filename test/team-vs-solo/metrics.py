@@ -197,6 +197,23 @@ def agg(rows, f, fmt="{:.2f}"):
     return f"{fmt.format(statistics.median(v))} ({fmt.format(min(v))}–{fmt.format(max(v))})"
 
 
+def km_median(rows, f):
+    """Kaplan-Meier median of f(r) where runs that never reached done are censored at their last round.
+    A capped run is never counted as finishing at the cap. '>N' means fewer than half finished by N."""
+    if not rows:
+        return "–"
+    t = sorted((f(r), r["done"]) for r in rows)
+    surv, at_risk = 1.0, len(t)
+    for v in sorted({v for v, _ in t}):
+        d = sum(1 for x, done in t if x == v and done)
+        if d:
+            surv *= 1 - d / at_risk
+            if surv <= 0.5:
+                return f"{v:.0f}"
+        at_risk -= sum(1 for x, _ in t if x == v)
+    return f">{max(v for v, _ in t):.0f}"
+
+
 def md(rows):
     arms = [a for a in ARMS if any(r["arm"] == a for r in rows)]
     by = {a: [r for r in rows if r["arm"] == a] for a in arms}
@@ -209,7 +226,8 @@ def md(rows):
     line("Proactive read in full", lambda rs: f"{sum(r['manipulation']['proactive_read'] == 'full' for r in rs)}/{len(rs)}")
     line("**Reached done**", lambda rs: f"**{sum(r['done'] for r in rs)}/{len(rs)}**")
     line("**Est. human minutes to done**", lambda rs: "**" + agg(rs, lambda r: r["human_min"], "{:.1f}") + "**")
-    line("Feedback rounds to done", lambda rs: agg(rs, lambda r: r["feedback_rounds"], "{:.0f}"))
+    line("**Feedback rounds to done** (Kaplan-Meier median; unfinished runs censored)", lambda rs: "**" + km_median(rs, lambda r: r["feedback_rounds"]) + "**")
+    line("Feedback rounds, finished runs only", lambda rs: agg([r for r in rs if r["done"]], lambda r: r["feedback_rounds"], "{:.0f}"))
     line("Complaints sent", lambda rs: agg(rs, lambda r: r["complaints"], "{:.0f}"))
     line("Questions answered (spec / other)", lambda rs: agg(rs, lambda r: r["answered"], "{:.0f}") + " / " + agg(rs, lambda r: r["asked_other"], "{:.0f}"))
     line("Regressions (check broke later)", lambda rs: agg(rs, lambda r: len(r["regressions"]), "{:.0f}"))
