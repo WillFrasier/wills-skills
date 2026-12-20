@@ -1,0 +1,423 @@
+diff --git a/src/repos/packs.ts b/src/repos/packs.ts
+index ffec32b..2201bc8 100644
+--- a/src/repos/packs.ts
++++ b/src/repos/packs.ts
+@@ -43,6 +43,32 @@ export function refundCredit(creditId: number | null, day: string): boolean {
+   return true;
+ }
+ 
++/**
++ * The studio gives back the credit used for a booking. It goes back into its pack;
++ * if that pack has expired, the member gets a free replacement credit with the
++ * pack's usual validity instead. Returns false only if no credit was used.
++ */
++export function returnCredit(creditId: number | null, day: string): boolean {
++  if (creditId == null) return false;
++  if (refundCredit(creditId, day)) return true;
++  const original = db().credits.find((c) => c.id === creditId);
++  if (!original) return false;
++  const pack = findPack(original.packId);
++  const rows = db().credits;
++  rows.push({
++    id: nextId(rows),
++    userId: original.userId,
++    packId: original.packId,
++    total: 1,
++    remaining: 1,
++    pricePaid: 0,
++    purchasedOn: day,
++    expiresOn: addDays(day, pack?.validDays ?? 30),
++    replacesCreditId: original.id,
++  });
++  return true;
++}
++
+ export function grantPack(userId: number, pack: Pack, day: string, pricePaid: number): Credit {
+   const rows = db().credits;
+   const row: Credit = {
+diff --git a/src/routes/teach.ts b/src/routes/teach.ts
+index dba6117..3729f7a 100644
+--- a/src/routes/teach.ts
++++ b/src/routes/teach.ts
+@@ -4,7 +4,7 @@ import { findSession, sessionsBetween, sessionsTaughtBy, type SessionWithType }
+ import { findUser } from "../repos/users.ts";
+ import { waitlistFor } from "../repos/waitlist.ts";
+ import type { Route } from "../router.ts";
+-import { recordAttendance } from "../services/booking.ts";
++import { recordAttendance, removeFromClass } from "../services/booking.ts";
+ import { intParam, readForm, redirect, sendHtml, withFlash, type Ctx } from "../http.ts";
+ import type { User } from "../store.ts";
+ import { messagePage } from "../views/layout.ts";
+@@ -41,7 +41,8 @@ function roster(ctx: Ctx): void {
+   const lines = activeBookings(session.id).map((booking) => ({ booking, member: findUser(booking.userId) }));
+   const waiting = waitlistFor(session.id).map((w) => findUser(w.userId));
+   const canMark = !session.cancelled && new Date(session.startsAt) <= now();
+-  sendHtml(ctx.res, 200, renderRoster(session, lines, waiting, canMark, user, ctx.url.searchParams.get("flash")));
++  const canRemove = user.role === "admin" && !session.cancelled && new Date(session.startsAt) > now();
++  sendHtml(ctx.res, 200, renderRoster(session, lines, waiting, canMark, user, ctx.url.searchParams.get("flash"), canRemove));
+ }
+ 
+ async function attendance(ctx: Ctx): Promise<void> {
+@@ -59,8 +60,25 @@ async function attendance(ctx: Ctx): Promise<void> {
+   redirect(ctx.res, withFlash(back, `Saved: ${result.value} present.`));
+ }
+ 
++function removeMember(ctx: Ctx): void {
++  const id = intParam(ctx.params.id);
++  const bookingId = intParam(ctx.params.bookingId);
++  const session = id === null ? undefined : findSession(id);
++  if (!session || bookingId === null) return notFound(ctx, "We couldn't find that class.");
++  const back = `/teach/classes/${session.id}`;
++  const result = removeFromClass(session.id, bookingId);
++  if (!result.ok) return redirect(ctx.res, withFlash(back, result.error));
++  const { userId, refunded, promotedUserId } = result.value;
++  const name = findUser(userId)?.name ?? "The member";
++  let msg = `${name} was taken off the class.`;
++  msg += refunded ? " Their credit is back in their account." : " No credit was used for that booking, so none was returned.";
++  if (promotedUserId !== null) msg += ` ${findUser(promotedUserId)?.name ?? "The next person waiting"} moved in from the waitlist.`;
++  redirect(ctx.res, withFlash(back, msg));
++}
++
+ export const teachRoutes: Route[] = [
+   { method: "GET", path: "/teach", roles: ["instructor", "admin"], handler: teachHome },
+   { method: "GET", path: "/teach/classes/:id", roles: ["instructor", "admin"], handler: roster },
+   { method: "POST", path: "/teach/classes/:id/attendance", roles: ["instructor", "admin"], handler: attendance },
++  { method: "POST", path: "/teach/classes/:id/bookings/:bookingId/remove", roles: ["admin"], handler: removeMember },
+ ];
+diff --git a/src/services/booking.ts b/src/services/booking.ts
+index e2fcc43..5218e77 100644
+--- a/src/services/booking.ts
++++ b/src/services/booking.ts
+@@ -1,7 +1,7 @@
+ import { hoursBetween, now, today } from "../clock.ts";
+ import { findSession, markCancelled, type SessionWithType } from "../repos/classes.ts";
+ import { activeBookings, findActiveBooking, findBooking, insertBooking, setStatus, spotsTaken } from "../repos/bookings.ts";
+-import { refundCredit, spendCredit } from "../repos/packs.ts";
++import { refundCredit, returnCredit, spendCredit } from "../repos/packs.ts";
+ import { addToWaitlist, clearWaitlist, positionOf, removeFromWaitlist, waitlistFor } from "../repos/waitlist.ts";
+ import type { Booking } from "../store.ts";
+ import { fail, ok, type Result } from "./result.ts";
+@@ -82,17 +82,48 @@ export function cancelBooking(userId: number, bookingId: number): Result<CancelO
+   return ok({ refunded, late, promotedUserId });
+ }
+ 
+-/** Moves the first person on the waitlist into a free spot. */
++/**
++ * Moves the first person on the waitlist who has a credit into a free spot.
++ * Anyone without a credit stays on the waitlist: nobody gets a spot for free.
++ */
+ export function promoteFromWaitlist(sessionId: number): number | null {
+   const session = findSession(sessionId);
+   if (!session || session.cancelled) return null;
+   if (spotsTaken(sessionId) >= session.capacity) return null;
+-  const next = waitlistFor(sessionId)[0];
+-  if (!next) return null;
+-  const credit = spendCredit(next.userId, today());
+-  removeFromWaitlist(sessionId, next.userId);
+-  insertBooking(sessionId, next.userId, credit ? credit.id : null, now().toISOString());
+-  return next.userId;
++  for (const next of waitlistFor(sessionId)) {
++    if (findActiveBooking(sessionId, next.userId)) {
++      removeFromWaitlist(sessionId, next.userId);
++      continue;
++    }
++    const credit = spendCredit(next.userId, today());
++    if (!credit) continue;
++    removeFromWaitlist(sessionId, next.userId);
++    insertBooking(sessionId, next.userId, credit.id, now().toISOString());
++    return next.userId;
++  }
++  return null;
++}
++
++export type RemoveOutcome = { userId: number; refunded: boolean; promotedUserId: number | null };
++
++/**
++ * The front desk takes a member off a class. The credit always comes back, whatever
++ * the time to the start (the 12-hour rule is only for members cancelling themselves),
++ * and the freed spot goes to the waitlist. Refused once the class has started.
++ */
++export function removeFromClass(sessionId: number, bookingId: number): Result<RemoveOutcome> {
++  const session = findSession(sessionId);
++  if (!session) return fail("That class doesn't exist.");
++  const booking = findBooking(bookingId);
++  if (!booking || booking.sessionId !== sessionId) return fail("That booking isn't on this class.");
++  if (session.cancelled) return fail("This class has been cancelled.");
++  if (new Date(session.startsAt) <= now()) return fail("This class has already started, so nobody can be taken off it.");
++  if (booking.status !== "booked") return fail("That member isn't booked on this class any more.");
++
++  setStatus(booking.id, "cancelled");
++  const refunded = returnCredit(booking.creditId, today());
++  const promotedUserId = promoteFromWaitlist(sessionId);
++  return ok({ userId: booking.userId, refunded, promotedUserId });
+ }
+ 
+ /** Studio cancels the whole class: everyone gets their credit back. */
+diff --git a/src/store.ts b/src/store.ts
+index 0c5903d..2ba8205 100644
+--- a/src/store.ts
++++ b/src/store.ts
+@@ -66,6 +66,8 @@ export type Credit = {
+   pricePaid: number;
+   purchasedOn: string;
+   expiresOn: string;
++  /** Set when the studio returned a credit whose own pack had expired: the credit it replaces. */
++  replacesCreditId?: number;
+ };
+ 
+ export type Tables = {
+diff --git a/src/views/account.ts b/src/views/account.ts
+index 1970f40..b7017dd 100644
+--- a/src/views/account.ts
++++ b/src/views/account.ts
+@@ -54,7 +54,7 @@ ${data.past.length
+ <h2>Packs</h2>
+ ${data.credits.length
+   ? html`<table><thead><tr><th>Pack</th><th>Bought</th><th>Left</th><th>Expires</th><th>Paid</th></tr></thead><tbody>${data.credits.map(
+-      ({ credit, pack, expired }) => html`<tr class="${expired ? "expired" : ""}"><td>${pack?.name ?? "Pack"}</td><td>${formatDay(credit.purchasedOn)}</td><td>${credit.remaining} of ${credit.total}</td><td>${expired ? "Expired" : formatDay(credit.expiresOn)}</td><td>${money(credit.pricePaid)}</td></tr>`,
++      ({ credit, pack, expired }) => html`<tr class="${expired ? "expired" : ""}"><td>${pack?.name ?? "Pack"}${credit.replacesCreditId ? html`<br><span class="muted">Credit returned by the studio</span>` : ""}</td><td>${formatDay(credit.purchasedOn)}</td><td>${credit.remaining} of ${credit.total}</td><td>${expired ? "Expired" : formatDay(credit.expiresOn)}</td><td>${money(credit.pricePaid)}</td></tr>`,
+     )}</tbody></table>`
+   : html`<p class="empty">You haven't bought a pack yet.</p>`}
+ 
+diff --git a/src/views/teach.ts b/src/views/teach.ts
+index a81b8b2..ff02585 100644
+--- a/src/views/teach.ts
++++ b/src/views/teach.ts
+@@ -35,7 +35,16 @@ ${recent.length ? table(recent) : html`<p class="empty">No recent classes.</p>`}
+ 
+ export type RosterLine = { booking: Booking; member: User | undefined };
+ 
+-export function renderRoster(session: SessionWithType, lines: RosterLine[], waiting: (User | undefined)[], canMark: boolean, user: User, flash: string | null): string {
++export function renderRoster(
++  session: SessionWithType,
++  lines: RosterLine[],
++  waiting: (User | undefined)[],
++  canMark: boolean,
++  user: User,
++  flash: string | null,
++  canRemove = false,
++): string {
++  const removable = (b: Booking) => canRemove && b.status === "booked";
+   const rows = lines.map(({ booking, member }) => {
+     const notes = member?.notes ? raw(member.notes.replace(/\n/g, "<br>")) : "";
+     const checked = booking.status === "attended" ? " checked" : "";
+@@ -44,6 +53,7 @@ export function renderRoster(session: SessionWithType, lines: RosterLine[], wait
+ <td><label for="p${booking.userId}">${member?.name ?? "Unknown member"}</label></td>
+ <td class="notes">${notes}</td>
+ <td>${booking.status === "booked" ? "" : booking.status.replace("_", " ")}</td>
++${canRemove ? html`<td>${removable(booking) ? html`<button class="link danger" form="remove-${booking.id}">Take off class</button>` : ""}</td>` : ""}
+ </tr>`;
+   });
+   return layout({
+@@ -54,10 +64,14 @@ export function renderRoster(session: SessionWithType, lines: RosterLine[], wait
+ <p class="when">${formatDateTime(session.startsAt)} &middot; ${session.room} &middot; ${lines.length} of ${session.capacity} booked</p>
+ ${lines.length
+   ? html`<form method="post" action="/teach/classes/${session.id}/attendance">
+-<table><thead><tr><th><span class="sr-only">Present</span></th><th>Member</th><th>Notes</th><th>Status</th></tr></thead>
++<table><thead><tr><th><span class="sr-only">Present</span></th><th>Member</th><th>Notes</th><th>Status</th>${canRemove ? html`<th><span class="sr-only">Actions</span></th>` : ""}</tr></thead>
+ <tbody>${rows}</tbody></table>
+ ${canMark ? html`<button>Save attendance</button>` : html`<p class="muted">Attendance opens when the class starts.</p>`}
+-</form>`
++</form>
++${lines
++  .filter(({ booking }) => removable(booking))
++  .map(({ booking }) => html`<form id="remove-${booking.id}" method="post" action="/teach/classes/${session.id}/bookings/${booking.id}/remove"></form>`)}
++${canRemove ? html`<p class="muted">Taking someone off returns their credit, even inside 12 hours, and offers the spot to the waitlist.</p>` : ""}`
+   : html`<p class="empty">No one has booked yet.</p>`}
+ ${waiting.length ? html`<h2>Waitlist</h2><ol>${waiting.map((w) => html`<li>${w?.name ?? "Unknown member"}</li>`)}</ol>` : ""}`,
+   });
+diff --git a/test/remove-member.test.ts b/test/remove-member.test.ts
+new file mode 100644
+index 0000000..91465d9
+--- /dev/null
++++ b/test/remove-member.test.ts
+@@ -0,0 +1,189 @@
++import { beforeEach, test } from "node:test";
++import assert from "node:assert/strict";
++import { freshStudio, get, post, signInAs, startServer } from "./helpers.ts";
++import { setNow, today } from "../src/clock.ts";
++import { findActiveBooking, findBooking, insertBooking, spotsTaken } from "../src/repos/bookings.ts";
++import { balance, creditsFor } from "../src/repos/packs.ts";
++import { addToWaitlist, positionOf, waitlistFor } from "../src/repos/waitlist.ts";
++import { cancelBooking, removeFromClass } from "../src/services/booking.ts";
++import { db } from "../src/store.ts";
++
++const { url, server } = await startServer();
++test.after(() => server.close());
++beforeEach(() => freshStudio());
++
++const bal = (id: number) => balance(id, today());
++
++// --- service ---
++
++test("taking a member off cancels the booking and returns the credit", () => {
++  const before = bal(1);
++  const result = removeFromClass(205, 6);
++  assert.ok(result.ok);
++  assert.equal(result.value.refunded, true);
++  assert.equal(findBooking(6)?.status, "cancelled");
++  assert.equal(bal(1), before + 1);
++});
++
++test("the credit comes back even inside the 12-hour window", () => {
++  setNow("2026-03-11T10:00:00Z"); // 8.5 hours before 205 starts
++  const before = bal(1);
++  assert.ok(removeFromClass(205, 6).ok);
++  assert.equal(bal(1), before + 1);
++  // A member cancelling themselves at the same time keeps the late rule.
++  freshStudio("2026-03-11T10:00:00Z");
++  const self = cancelBooking(1, 6);
++  assert.ok(self.ok);
++  assert.equal(self.value.refunded, false);
++});
++
++test("the credit comes back even when its pack has expired, as a usable replacement", () => {
++  // Elias's booking on 204 used a credit from an intro week that expired on 27 Feb.
++  assert.equal(bal(2), 0);
++  const result = removeFromClass(204, 5);
++  assert.ok(result.ok);
++  assert.equal(result.value.refunded, true);
++  assert.equal(bal(2), 1);
++  const replacement = creditsFor(2).find((c) => c.replacesCreditId === 3)!;
++  assert.equal(replacement.pricePaid, 0);
++  assert.equal(replacement.expiresOn, "2026-03-16");
++});
++
++test("the freed spot goes to the first person on the waitlist", () => {
++  const noorBefore = bal(1);
++  const result = removeFromClass(204, 5);
++  assert.ok(result.ok);
++  assert.equal(result.value.promotedUserId, 1);
++  assert.ok(findActiveBooking(204, 1));
++  assert.equal(positionOf(204, 1), 0);
++  assert.equal(bal(1), noorBefore - 1);
++});
++
++test("waiting members without credits are skipped and stay waiting", () => {
++  // On 205 (Noor booked), make it full and put a member with no credits first in line.
++  db().sessions.find((s) => s.id === 205)!.capacity = 1;
++  db().users.push({ id: 5, name: "Test Member", email: "t5@example.test", role: "member", joinedOn: "2025-01-01" });
++  db().credits.push({ id: 50, userId: 5, packId: 1, total: 1, remaining: 1, pricePaid: 24, purchasedOn: "2026-03-08", expiresOn: "2026-04-07" });
++  addToWaitlist(205, 2, "2026-03-08T00:00:00Z"); // Elias: no credits
++  addToWaitlist(205, 5, "2026-03-08T01:00:00Z"); // has a credit
++  const result = removeFromClass(205, 6);
++  assert.ok(result.ok);
++  assert.equal(result.value.promotedUserId, 5);
++  assert.equal(findActiveBooking(205, 2), undefined);
++  assert.deepEqual(waitlistFor(205).map((w) => w.userId), [2]);
++  assert.equal(findActiveBooking(205, 5)?.creditId, 50);
++});
++
++test("if nobody waiting has a credit, the spot stays free", () => {
++  db().sessions.find((s) => s.id === 205)!.capacity = 1;
++  addToWaitlist(205, 2, "2026-03-08T00:00:00Z");
++  const result = removeFromClass(205, 6);
++  assert.ok(result.ok);
++  assert.equal(result.value.promotedUserId, null);
++  assert.equal(spotsTaken(205), 0);
++  assert.equal(positionOf(205, 2), 1);
++});
++
++test("once a class has started nobody can be taken off and no credit comes back", () => {
++  setNow("2026-03-11T18:30:00Z");
++  const before = bal(1);
++  const result = removeFromClass(205, 6);
++  assert.equal(result.ok, false);
++  assert.equal(findBooking(6)?.status, "booked");
++  assert.equal(bal(1), before);
++});
++
++test("refuses bookings from another class, already cancelled ones and cancelled classes", () => {
++  assert.equal(removeFromClass(204, 6).ok, false); // booking 6 is on 205
++  assert.equal(removeFromClass(203, 7).ok, false); // booking 7 is already cancelled
++  insertBooking(207, 1, 1, "2026-03-08T00:00:00Z");
++  assert.equal(removeFromClass(207, 8).ok, false); // 207 is a cancelled class
++  assert.equal(findBooking(6)?.status, "booked");
++});
++
++test("taking someone off twice only refunds once", () => {
++  const before = bal(1);
++  assert.ok(removeFromClass(205, 6).ok);
++  assert.equal(removeFromClass(205, 6).ok, false);
++  assert.equal(bal(1), before + 1);
++});
++
++// --- HTTP ---
++
++test("admin takes a member off from the roster and lands back on it with a confirmation", async () => {
++  const cookie = await signInAs(url, 4);
++  const before = bal(1);
++  const res = await post(url, "/teach/classes/205/bookings/6/remove", cookie);
++  assert.equal(res.status, 303);
++  const location = res.headers.get("location") ?? "";
++  assert.match(location, /^\/teach\/classes\/205\?flash=/);
++  assert.match(decodeURIComponent(location), /Noor Vasquez-Hale was taken off/);
++  assert.equal(findBooking(6)?.status, "cancelled");
++  assert.equal(bal(1), before + 1);
++  const roster = await (await get(url, location, cookie)).text();
++  assert.match(roster, /role="status"/);
++});
++
++test("the roster shows a take-off button to admins on classes that haven't started", async () => {
++  const cookie = await signInAs(url, 4);
++  const body = await (await get(url, "/teach/classes/205", cookie)).text();
++  assert.match(body, /<form id="remove-6" method="post" action="\/teach\/classes\/205\/bookings\/6\/remove"><\/form>/);
++  assert.match(body, /<button class="link danger" form="remove-6">Take off class<\/button>/);
++  assert.match(body, /Noor Vasquez-Hale/);
++});
++
++test("no take-off button once the class has started, or for instructors", async () => {
++  const instructor = await signInAs(url, 3);
++  const asInstructor = await get(url, "/teach/classes/205", instructor);
++  assert.equal(asInstructor.status, 200);
++  const instructorBody = await asInstructor.text();
++  assert.match(instructorBody, /Noor Vasquez-Hale/);
++  assert.doesNotMatch(instructorBody, /Take off class/);
++  setNow("2026-03-11T18:35:00Z");
++  const admin = await signInAs(url, 4);
++  const started = await (await get(url, "/teach/classes/205", admin)).text();
++  assert.match(started, /Noor Vasquez-Hale/);
++  assert.doesNotMatch(started, /Take off class|\/remove/);
++});
++
++test("instructors and members are turned away and nothing changes", async () => {
++  const before = bal(1);
++  for (const id of [1, 3]) {
++    const res = await post(url, "/teach/classes/205/bookings/6/remove", await signInAs(url, id));
++    assert.equal(res.status, 403);
++  }
++  const anon = await fetch(`${url}/teach/classes/205/bookings/6/remove`, { method: "POST", redirect: "manual" });
++  assert.equal(anon.status, 303);
++  assert.match(anon.headers.get("location") ?? "", /^\/login/);
++  assert.equal(findBooking(6)?.status, "booked");
++  assert.equal(bal(1), before);
++});
++
++test("a hand-sent request after the class starts is refused and returns nothing", async () => {
++  setNow("2026-03-11T18:45:00Z");
++  const cookie = await signInAs(url, 4);
++  const before = bal(1);
++  const res = await post(url, "/teach/classes/205/bookings/6/remove", cookie);
++  assert.equal(res.status, 303);
++  assert.match(decodeURIComponent(res.headers.get("location") ?? ""), /already started/);
++  assert.equal(findBooking(6)?.status, "booked");
++  assert.equal(bal(1), before);
++});
++
++test("taking someone off a full class moves the next person in and says so", async () => {
++  const cookie = await signInAs(url, 4);
++  const res = await post(url, "/teach/classes/204/bookings/5/remove", cookie);
++  assert.equal(res.status, 303);
++  assert.match(decodeURIComponent(res.headers.get("location") ?? ""), /Noor Vasquez-Hale moved in from the waitlist/);
++  const roster = await (await get(url, "/teach/classes/204", cookie)).text();
++  assert.match(roster, /Noor Vasquez-Hale/);
++  assert.doesNotMatch(roster, /Elias Brennholt/);
++});
++
++test("unknown class or booking ids are handled", async () => {
++  const cookie = await signInAs(url, 4);
++  assert.equal((await post(url, "/teach/classes/999/bookings/6/remove", cookie)).status, 404);
++  const res = await post(url, "/teach/classes/205/bookings/999/remove", cookie);
++  assert.equal(res.status, 303);
++  assert.equal(findBooking(6)?.status, "booked");
++});
