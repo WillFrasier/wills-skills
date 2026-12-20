@@ -99,7 +99,7 @@ export async function handle(req: IncomingMessage, res: ServerResponse): Promise
   return send(res, 404, renderMessage("Not found", "That page doesn't exist.", user));
 }
 
-if (import.meta.main) {
+if (import.meta.main || process.argv[1]?.endsWith("src/server.ts")) { // import.meta.main is false for .ts entries on Node 24.2
   createServer((req, res) => {
     handle(req, res).catch((err) => {
       console.error(err);

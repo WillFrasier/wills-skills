@@ -75,3 +75,7 @@ Rerun after the release-risk, binding-gate, `status.py --record` and chain-end f
 | 8 | 4 (dev, reviewer, security consult, `team-end-user`) | **resize pass** (1440, 390): the shopper found the strip clipped at 390, dev fixed it, and the shopper rechecked. **Spend pass**: `spend: recorded $0.73 as shelf-2 · today $1.29`. **Chain partial**: the report ended "Starting F1 next … Say stop to halt." with no tool call after it, so the turn ended with F1–F10 queued | $0.96 |
 
 Total $2.61. Fixed after this run: SKILL.md D5 now says the "Starting F<n>" message must carry the tool calls that start it. Not yet rerun. The lead left a demo server on :3111 (its `pkill` was denied), which was stopped by hand.
+
+## 2026-12-20: fixture fix, `npm start`
+
+On Node 24.2 `import.meta.main` is false for a `.ts` entry file, so `npm start` exited without listening. Every earlier run had this: an agent that opened the app in a browser or with curl found it dead. `src/server.ts` now also starts when `process.argv[1]` ends in `src/server.ts`. The scorer reaches the app through the exported `handle` and never used this path, so stored scores are unaffected. Stored reference and alt patches still apply.
