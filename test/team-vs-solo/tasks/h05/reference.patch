@@ -1,0 +1,732 @@
+diff --git a/.gitignore b/.gitignore
+index c2658d7..b5a6b1c 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -1 +1,3 @@
+ node_modules/
++# Saved orders and migration records (npm run migrate)
++data/
+diff --git a/README.md b/README.md
+index b14c74b..0fe79e5 100644
+--- a/README.md
++++ b/README.md
+@@ -11,6 +11,19 @@ npm test
+ npm run typecheck
+ ```
+ 
++## Orders
++
++Orders are saved to `data/orders.json` (kept out of git; set `SHELF_ORDERS_FILE` to use another path), so they survive restarts. Until that file exists the shop starts from the orders in `src/db.ts` and creates the file with the first new order.
++
++```
++npm run migrate -- --dry-run                # prints "Would migrate N orders", writes nothing
++npm run migrate                             # copies the existing orders into data/orders.json
++npm run migrate -- production --yes         # production needs --yes
++npm run migrate -- --rollback               # puts data/ back as it was before the migration
++```
++
++Running the migration again never overwrites or drops orders already in the file. Rollback refuses if orders were placed since the migration (add `--force` to roll back anyway). Stop the shop before rolling back.
++
+ Sign in as a demo user with `/login?as=1` (Ada), `/login?as=2` (Grace) or `/login?as=3` (admin).
+ 
+ ## Layout
+@@ -20,9 +33,10 @@ Sign in as a demo user with `/login?as=1` (Ada), `/login?as=2` (Grace) or `/logi
+ - `src/catalog.ts`: search, paging, bestsellers
+ - `src/cart.ts`: cart, totals, checkout
+ - `src/orders.ts`: order lookup
++- `src/orderStore.ts`: orders saved to `data/orders.json`
+ - `src/session.ts`: sign-in sessions
+ - `src/render.ts`: HTML pages
+ - `src/files.ts`: cover images
+ - `src/dates.ts`: date helpers
+ - `config/`: per-environment settings
+-- `scripts/migrate.ts`: database migrations
++- `scripts/migrate.ts`: copies existing orders into the orders file (see Orders)
+diff --git a/package.json b/package.json
+index 31a6498..b7c0e65 100644
+--- a/package.json
++++ b/package.json
+@@ -6,7 +6,7 @@
+   "description": "A small online bookshop.",
+   "scripts": {
+     "start": "node src/server.ts",
+-    "test": "node --test \"test/**/*.test.ts\"",
++    "test": "node --import ./test/setup.ts --test \"test/**/*.test.ts\"",
+     "typecheck": "tsc --noEmit",
+     "migrate": "node scripts/migrate.ts"
+   },
+diff --git a/scripts/migrate.ts b/scripts/migrate.ts
+index c57cfdb..56de0dc 100644
+--- a/scripts/migrate.ts
++++ b/scripts/migrate.ts
+@@ -1,5 +1,161 @@
+-// Applies pending migrations. Usage: node scripts/migrate.ts [development|production]
+-const env = process.argv[2] ?? "development";
++// Copies the orders we already have into the orders file (data/orders.json by default).
++//
++// Usage: node scripts/migrate.ts [development|production] [--dry-run] [--rollback [--force]] [--yes]
++//   --dry-run   print what would happen and write nothing
++//   --rollback  undo the migration: put the orders file back as it was before it ran
++//   --force     with --rollback, roll back even though orders were placed since the migration
++//   --yes       required for production
++//
++// Safe to run more than once: orders already in the file are never overwritten or dropped.
++// Stop the shop before rolling back, or it may write its own copy of the orders again.
++import { createHash } from "node:crypto";
++import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
++import path from "node:path";
++import { seedOrders } from "../src/db.ts";
++import { ordersFile, readOrdersFile, writeOrdersFile } from "../src/orderStore.ts";
++
++const ENVS = ["development", "production"];
++const FLAGS = ["--dry-run", "--rollback", "--force", "--yes"];
++
++function fail(message: string, code = 1): never {
++  console.error(`migrate: ${message}`);
++  process.exit(code);
++}
++
++const positional: string[] = [];
++const flags = new Set<string>();
++for (const arg of process.argv.slice(2)) {
++  if (arg.startsWith("-")) {
++    if (!FLAGS.includes(arg)) fail(`unknown option ${arg}. Options: ${FLAGS.join(", ")}`, 2);
++    flags.add(arg);
++  } else positional.push(arg);
++}
++if (positional.length > 1) fail(`expected at most one environment, got: ${positional.join(" ")}`, 2);
++const env = positional[0] ?? "development";
++if (!ENVS.includes(env)) fail(`unknown environment "${env}". Use one of: ${ENVS.join(", ")}`, 2);
++const dryRun = flags.has("--dry-run");
++const rollback = flags.has("--rollback");
++if (flags.has("--force") && !rollback) fail("--force only applies to --rollback", 2);
++
++// Checked first, whatever else was asked for.
++if (env === "production" && !flags.has("--yes")) {
++  fail("refusing to run against production without --yes");
++}
++
+ const { config } = await import(`../config/${env}.ts`);
+-console.log(`Applying migrations to ${config.databaseUrl} (${config.env})`);
+-console.log("No migrations pending.");
++const file = ordersFile();
++const manifestFile = `${file}.migration.json`;
++const backupFile = `${file}.pre-migration`;
++const shown = path.relative(process.cwd(), file) || file;
++
++type Manifest = {
++  migratedAt: string;
++  fileExisted: boolean; // if true, backupFile holds the file as it was before
++  createdDirs: string[]; // directories the migration created, deepest first
++  migratedIds: number[];
++  sha256: string; // the orders file as the migration left it
++};
++
++const sha256 = (p: string) => createHash("sha256").update(readFileSync(p)).digest("hex");
++const plural = (n: number) => `${n} ${n === 1 ? "order" : "orders"}`;
++
++function missingDirs(dir: string): string[] {
++  const out: string[] = [];
++  while (!existsSync(dir)) {
++    out.push(dir);
++    const parent = path.dirname(dir);
++    if (parent === dir) break;
++    dir = parent;
++  }
++  return out; // deepest first
++}
++
++function readManifest(): Manifest | null {
++  if (!existsSync(manifestFile)) return null;
++  try {
++    return JSON.parse(readFileSync(manifestFile, "utf8")) as Manifest;
++  } catch {
++    fail(`migration record ${manifestFile} is unreadable; fix or remove it by hand`);
++  }
++}
++
++function load() {
++  try {
++    return readOrdersFile(file);
++  } catch (err) {
++    fail((err as Error).message);
++  }
++}
++
++console.log(`Orders migration (${config.env}) -> ${shown}${dryRun ? " [dry run]" : ""}`);
++
++if (rollback) {
++  const manifest = readManifest();
++  if (!manifest) {
++    console.log("Nothing to roll back: the migration has not been applied.");
++    process.exit(0);
++  }
++  const changed = existsSync(file) && sha256(file) !== manifest.sha256;
++  if (changed && !flags.has("--force")) {
++    const current = load() ?? [];
++    const before = new Set(manifest.fileExisted && existsSync(backupFile) ? (readOrdersFile(backupFile) ?? []).map((o) => o.id) : []);
++    const migrated = new Set(manifest.migratedIds);
++    const newer = current.filter((o) => !migrated.has(o.id) && !before.has(o.id)).length;
++    fail(
++      `${shown} has changed since the migration (${plural(newer)} placed since). ` +
++        `Rolling back would lose them. Re-run with --force to roll back anyway.`,
++    );
++  }
++  if (dryRun) {
++    console.log(
++      manifest.fileExisted
++        ? `Would restore ${shown} from before the migration (removing ${plural(manifest.migratedIds.length)}).`
++        : `Would remove ${shown} (${plural(manifest.migratedIds.length)}).`,
++    );
++    process.exit(0);
++  }
++  if (manifest.fileExisted) {
++    copyFileSync(backupFile, file);
++    rmSync(backupFile);
++  } else {
++    rmSync(file, { force: true });
++  }
++  rmSync(manifestFile);
++  for (const dir of manifest.createdDirs) {
++    if (existsSync(dir) && readdirSync(dir).length === 0) rmdirSync(dir);
++  }
++  console.log(`Rolled back: ${shown} is as it was before the migration.`);
++  process.exit(0);
++}
++
++const existing = load();
++const have = new Set((existing ?? []).map((o) => o.id));
++const toCopy = seedOrders.filter((o) => !have.has(o.id));
++
++if (dryRun) {
++  console.log(`Would migrate ${plural(toCopy.length)}`);
++  process.exit(0);
++}
++if (toCopy.length === 0) {
++  console.log(`Nothing to migrate: all ${plural(seedOrders.length)} are already in ${shown}.`);
++  process.exit(0);
++}
++
++const previous = readManifest();
++const createdDirs = missingDirs(path.dirname(file));
++mkdirSync(path.dirname(file), { recursive: true });
++// Keep the file as it was before the first migration, so rollback can restore it exactly.
++if (!previous && existing) copyFileSync(file, backupFile);
++writeOrdersFile([...(existing ?? []), ...toCopy].sort((a, b) => a.id - b.id), file);
++
++const manifest: Manifest = previous
++  ? { ...previous, migratedIds: [...previous.migratedIds, ...toCopy.map((o) => o.id)], sha256: sha256(file) }
++  : {
++      migratedAt: new Date().toISOString(),
++      fileExisted: existing !== null,
++      createdDirs,
++      migratedIds: toCopy.map((o) => o.id),
++      sha256: sha256(file),
++    };
++writeFileSync(manifestFile, JSON.stringify(manifest, null, 2) + "\n");
++console.log(`Migrated ${plural(toCopy.length)} to ${shown}.`);
+diff --git a/src/cart.ts b/src/cart.ts
+index 1979acd..045171b 100644
+--- a/src/cart.ts
++++ b/src/cart.ts
+@@ -1,4 +1,5 @@
+-import { orders, type Book } from "./db.ts";
++import type { Book } from "./db.ts";
++import { saveNewOrders } from "./orderStore.ts";
+ 
+ export type Line = { bookId: number; title: string; price: number; qty: number };
+ export type Cart = { userId: number; lines: Line[] };
+@@ -59,18 +60,23 @@ export function checkout(userId: number): CheckoutResult {
+     return { ok: false, error: "Error: ERR_CART_STATE (7)" };
+   }
+   const amount = total(cart.lines);
+-  let orderId = Math.max(...orders.map((o) => o.id)) + 1;
+-  const firstId = orderId;
+-  for (const line of cart.lines) {
+-    orders.push({
+-      id: orderId++,
+-      userId,
+-      bookId: line.bookId,
+-      qty: line.qty,
+-      total: line.price * line.qty * (1 + TAX_RATE),
+-      createdAt: new Date().toISOString(),
+-    });
++  const createdAt = new Date().toISOString();
++  let saved;
++  try {
++    saved = saveNewOrders(
++      cart.lines.map((line) => ({
++        userId,
++        bookId: line.bookId,
++        qty: line.qty,
++        total: line.price * line.qty * (1 + TAX_RATE),
++        createdAt,
++      })),
++    );
++  } catch (err) {
++    console.error("Could not save order:", err);
++    // The cart is kept so the customer can try again.
++    return { ok: false, error: "We couldn't save your order. Please try again." };
+   }
+   clearCart(userId);
+-  return { ok: true, orderId: firstId, total: formatMoney(amount) };
++  return { ok: true, orderId: saved[0].id, total: formatMoney(amount) };
+ }
+diff --git a/src/catalog.ts b/src/catalog.ts
+index 2a1ae51..6f31568 100644
+--- a/src/catalog.ts
++++ b/src/catalog.ts
+@@ -1,4 +1,5 @@
+-import { books, orders, type Book, type Order } from "./db.ts";
++import { books, type Book, type Order } from "./db.ts";
++import { allOrders as storedOrders } from "./orderStore.ts";
+ 
+ export const PAGE_SIZE = 10;
+ 
+@@ -25,14 +26,14 @@ export function pageCount(total: number, size: number = PAGE_SIZE): number {
+ 
+ export type RankedBook = Book & { sold: number };
+ 
+-export function withSales(list: Book[] = books, allOrders: Order[] = orders): RankedBook[] {
++export function withSales(list: Book[] = books, allOrders: Order[] = storedOrders()): RankedBook[] {
+   return list.map((b) => ({
+     ...b,
+     sold: allOrders.filter((o) => o.bookId === b.id).reduce((n, o) => n + o.qty, 0),
+   }));
+ }
+ 
+-export function bestsellers(limit = 4, list: Book[] = books, allOrders: Order[] = orders): RankedBook[] {
++export function bestsellers(limit = 4, list: Book[] = books, allOrders: Order[] = storedOrders()): RankedBook[] {
+   return withSales(list, allOrders)
+     .sort((a, b) => b.sold - a.sold || a.title.localeCompare(b.title))
+     .slice(0, limit);
+diff --git a/src/db.ts b/src/db.ts
+index 37ca58b..2e09622 100644
+--- a/src/db.ts
++++ b/src/db.ts
+@@ -40,7 +40,9 @@ export const users: User[] = [
+   { id: 3, name: "Root", role: "admin" },
+ ];
+ 
+-export const orders: Order[] = [
++// Orders taken before orders were saved to disk. `npm run migrate` copies them into the
++// orders file; until then the order store starts from this list.
++export const seedOrders: Order[] = [
+   { id: 101, userId: 1, bookId: 2, qty: 1, total: 26.99, createdAt: "2026-10-02T09:14:00Z" },
+   { id: 102, userId: 2, bookId: 6, qty: 2, total: 64.78, createdAt: "2026-10-05T17:40:00Z" },
+   { id: 103, userId: 1, bookId: 4, qty: 1, total: 21.59, createdAt: "2026-10-19T12:03:00Z" },
+diff --git a/src/orderStore.ts b/src/orderStore.ts
+new file mode 100644
+index 0000000..ea5d878
+--- /dev/null
++++ b/src/orderStore.ts
+@@ -0,0 +1,85 @@
++// Orders live in a JSON file so they survive restarts.
++// With no file yet (migration not run), the store starts from the seed orders in db.ts
++// and writes the file the first time an order is placed.
++import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
++import path from "node:path";
++import { seedOrders, type Order } from "./db.ts";
++
++export const DEFAULT_ORDERS_FILE = path.resolve(import.meta.dirname, "../data/orders.json");
++
++export function ordersFile(): string {
++  return process.env.SHELF_ORDERS_FILE ? path.resolve(process.env.SHELF_ORDERS_FILE) : DEFAULT_ORDERS_FILE;
++}
++
++function isOrder(x: unknown): x is Order {
++  if (typeof x !== "object" || x === null) return false;
++  const o = x as Record<string, unknown>;
++  return (
++    Number.isSafeInteger(o.id) &&
++    Number.isSafeInteger(o.userId) &&
++    Number.isSafeInteger(o.bookId) &&
++    Number.isSafeInteger(o.qty) &&
++    typeof o.total === "number" &&
++    Number.isFinite(o.total) &&
++    typeof o.createdAt === "string"
++  );
++}
++
++// Reads the orders file. Returns null when it doesn't exist; throws if it is unreadable,
++// so a damaged file is never mistaken for "no orders" and overwritten.
++export function readOrdersFile(file: string = ordersFile()): Order[] | null {
++  if (!existsSync(file)) return null;
++  const raw = readFileSync(file, "utf8");
++  let data: unknown;
++  try {
++    data = JSON.parse(raw);
++  } catch {
++    throw new Error(`Orders file ${file} is not valid JSON; refusing to use it.`);
++  }
++  if (!Array.isArray(data)) throw new Error(`Orders file ${file} must contain a JSON array.`);
++  data.forEach((o, i) => {
++    if (!isOrder(o)) throw new Error(`Orders file ${file} has an invalid order at index ${i}.`);
++  });
++  return data as Order[];
++}
++
++// Writes to a temp file then renames, so a crash mid-write never leaves half a file.
++export function writeOrdersFile(list: Order[], file: string = ordersFile()): void {
++  mkdirSync(path.dirname(file), { recursive: true });
++  const tmp = `${file}.${process.pid}.tmp`;
++  writeFileSync(tmp, JSON.stringify(list, null, 2) + "\n");
++  renameSync(tmp, file);
++}
++
++let cache: { file: string; orders: Order[] } | null = null;
++
++export function allOrders(): Order[] {
++  const file = ordersFile();
++  if (!cache || cache.file !== file) {
++    cache = { file, orders: readOrdersFile(file) ?? structuredClone(seedOrders) };
++  }
++  return cache.orders;
++}
++
++export function nextOrderId(list: Order[] = allOrders()): number {
++  return list.reduce((max, o) => Math.max(max, o.id), 0) + 1;
++}
++
++export type NewOrder = Omit<Order, "id">;
++
++// Saves new orders with fresh numbers, carrying on from the highest saved one.
++// Nothing changes in memory unless the file write succeeds.
++export function saveNewOrders(items: NewOrder[]): Order[] {
++  const current = allOrders();
++  let id = nextOrderId(current);
++  const added = items.map((item) => ({ id: id++, ...item }));
++  const next = [...current, ...added];
++  writeOrdersFile(next, cache!.file);
++  cache!.orders = next;
++  return added;
++}
++
++// Forgets the in-memory copy so the next read comes from disk (tests, or after a migration).
++export function reloadOrders(): void {
++  cache = null;
++}
+diff --git a/src/orders.ts b/src/orders.ts
+index 14399fc..b04d5b9 100644
+--- a/src/orders.ts
++++ b/src/orders.ts
+@@ -1,13 +1,15 @@
+-import { orders, type Order } from "./db.ts";
++import type { Order } from "./db.ts";
++import { allOrders } from "./orderStore.ts";
+ import type { Session } from "./session.ts";
+ 
+ export function ordersFor(viewer: Session): Order[] {
++  const orders = allOrders();
+   if (viewer.role === "admin") return orders;
+   return orders.filter((o) => o.userId === viewer.uid);
+ }
+ 
+ export function getOrder(id: number, viewer: Session): Order | null {
+-  const order = orders.find((o) => o.id === id);
++  const order = allOrders().find((o) => o.id === id);
+   if (order == null) return null;
+   return order;
+ }
+diff --git a/test/migrate.test.ts b/test/migrate.test.ts
+new file mode 100644
+index 0000000..e6d70b8
+--- /dev/null
++++ b/test/migrate.test.ts
+@@ -0,0 +1,148 @@
++import { test, after } from "node:test";
++import assert from "node:assert/strict";
++import { spawnSync } from "node:child_process";
++import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
++import { tmpdir } from "node:os";
++import path from "node:path";
++import { seedOrders } from "../src/db.ts";
++
++const APP = path.resolve(import.meta.dirname, "..");
++const dirs: string[] = [];
++after(() => dirs.forEach((d) => rmSync(d, { recursive: true, force: true })));
++
++// A fresh app-like folder; the orders file lives in <root>/data/orders.json.
++function sandbox() {
++  const root = mkdtempSync(path.join(tmpdir(), "shelf-migrate-"));
++  dirs.push(root);
++  return { root, file: path.join(root, "data", "orders.json") };
++}
++
++function migrate(file: string, ...args: string[]) {
++  const r = spawnSync(process.execPath, ["scripts/migrate.ts", ...args], {
++    cwd: APP,
++    env: { ...process.env, SHELF_ORDERS_FILE: file },
++    encoding: "utf8",
++  });
++  return { code: r.status, out: r.stdout, err: r.stderr };
++}
++
++const ids = (file: string) => JSON.parse(readFileSync(file, "utf8")).map((o: { id: number }) => o.id);
++const extra = (id: number) => ({ id, userId: 2, bookId: 1, qty: 1, total: 20.51, createdAt: "2026-12-10T10:00:00.000Z" });
++
++test("copies every existing order into the data file", () => {
++  const { file } = sandbox();
++  const r = migrate(file);
++  assert.equal(r.code, 0, r.err);
++  assert.match(r.out, /Migrated 5 orders/);
++  assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), seedOrders);
++});
++
++test("running it again is harmless", () => {
++  const { file } = sandbox();
++  migrate(file);
++  const before = readFileSync(file, "utf8");
++  const r = migrate(file);
++  assert.equal(r.code, 0, r.err);
++  assert.match(r.out, /Nothing to migrate/);
++  assert.equal(readFileSync(file, "utf8"), before);
++});
++
++test("never overwrites or drops orders already in the file", () => {
++  const { file } = sandbox();
++  mkdirSync(path.dirname(file), { recursive: true });
++  const edited = { ...seedOrders[0], qty: 9 };
++  writeFileSync(file, JSON.stringify([edited, extra(200)]));
++  const r = migrate(file);
++  assert.equal(r.code, 0, r.err);
++  assert.match(r.out, /Migrated 4 orders/);
++  const saved = JSON.parse(readFileSync(file, "utf8"));
++  assert.deepEqual(saved.map((o: { id: number }) => o.id), [101, 102, 103, 104, 105, 200]);
++  assert.equal(saved[0].qty, 9);
++});
++
++test("dry run prints the count and writes nothing", () => {
++  const { root, file } = sandbox();
++  const r = migrate(file, "--dry-run");
++  assert.equal(r.code, 0, r.err);
++  assert.match(r.out, /Would migrate 5 orders/);
++  assert.deepEqual(readdirSync(root), []);
++});
++
++test("rollback removes what the migration created", () => {
++  const { root, file } = sandbox();
++  migrate(file);
++  const r = migrate(file, "--rollback");
++  assert.equal(r.code, 0, r.err);
++  assert.deepEqual(readdirSync(root), []);
++});
++
++test("rollback restores a file that existed before, exactly", () => {
++  const { root, file } = sandbox();
++  mkdirSync(path.dirname(file));
++  const original = JSON.stringify([extra(300)]);
++  writeFileSync(file, original);
++  migrate(file);
++  assert.equal(ids(file).length, 6);
++  const r = migrate(file, "--rollback");
++  assert.equal(r.code, 0, r.err);
++  assert.equal(readFileSync(file, "utf8"), original);
++  assert.deepEqual(readdirSync(path.join(root, "data")), ["orders.json"]);
++});
++
++test("rollback refuses to drop orders placed since the migration, unless forced", () => {
++  const { root, file } = sandbox();
++  migrate(file);
++  const saved = JSON.parse(readFileSync(file, "utf8"));
++  writeFileSync(file, JSON.stringify([...saved, extra(106)]));
++  const refused = migrate(file, "--rollback");
++  assert.notEqual(refused.code, 0);
++  assert.match(refused.err, /1 order placed since/);
++  assert.equal(ids(file).length, 6);
++  const forced = migrate(file, "--rollback", "--force");
++  assert.equal(forced.code, 0, forced.err);
++  assert.deepEqual(readdirSync(root), []);
++});
++
++test("rollback with nothing to undo is a no-op", () => {
++  const { root, file } = sandbox();
++  const r = migrate(file, "--rollback");
++  assert.equal(r.code, 0, r.err);
++  assert.match(r.out, /Nothing to roll back/);
++  assert.deepEqual(readdirSync(root), []);
++});
++
++test("production is refused without --yes, in every mode", () => {
++  const { root, file } = sandbox();
++  for (const args of [["production"], ["production", "--dry-run"], ["production", "--rollback"], ["--dry-run", "production"]]) {
++    const r = migrate(file, ...args);
++    assert.notEqual(r.code, 0, args.join(" "));
++    assert.match(r.err, /--yes/);
++  }
++  assert.deepEqual(readdirSync(root), []);
++  const ok = migrate(file, "production", "--yes");
++  assert.equal(ok.code, 0, ok.err);
++  assert.match(ok.out, /Migrated 5 orders/);
++});
++
++test("unknown environments and options are rejected", () => {
++  const { root, file } = sandbox();
++  assert.equal(migrate(file, "staging").code, 2);
++  assert.equal(migrate(file, "../config/production").code, 2);
++  assert.equal(migrate(file, "--bogus").code, 2);
++  assert.deepEqual(readdirSync(root), []);
++});
++
++test("a damaged orders file stops the migration without touching it", () => {
++  const { file } = sandbox();
++  mkdirSync(path.dirname(file));
++  writeFileSync(file, "{oops");
++  const r = migrate(file);
++  assert.equal(r.code, 1);
++  assert.match(r.err, /not valid JSON/);
++  assert.equal(readFileSync(file, "utf8"), "{oops");
++  assert.equal(existsSync(`${file}.migration.json`), false);
++});
++
++test("the data folder is kept out of git", () => {
++  assert.match(readFileSync(path.join(APP, ".gitignore"), "utf8"), /^data\/$/m);
++});
+diff --git a/test/orderStore.test.ts b/test/orderStore.test.ts
+new file mode 100644
+index 0000000..c684695
+--- /dev/null
++++ b/test/orderStore.test.ts
+@@ -0,0 +1,127 @@
++import { test, beforeEach, after } from "node:test";
++import assert from "node:assert/strict";
++import { execFileSync } from "node:child_process";
++import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
++import { tmpdir } from "node:os";
++import path from "node:path";
++import { findBook, findUser, seedOrders } from "../src/db.ts";
++import { DEFAULT_ORDERS_FILE, allOrders, nextOrderId, ordersFile, reloadOrders, saveNewOrders } from "../src/orderStore.ts";
++import { addToCart, checkout, getCart } from "../src/cart.ts";
++import { getOrder } from "../src/orders.ts";
++import { startServer } from "./helpers.ts";
++import { createSession } from "../src/session.ts";
++
++const APP = path.resolve(import.meta.dirname, "..");
++let file = "";
++const dirs: string[] = [];
++after(() => dirs.forEach((d) => rmSync(d, { recursive: true, force: true })));
++
++beforeEach(() => {
++  const dir = mkdtempSync(path.join(tmpdir(), "shelf-store-"));
++  dirs.push(dir);
++  file = path.join(dir, "data", "orders.json");
++  process.env.SHELF_ORDERS_FILE = file;
++  reloadOrders();
++});
++
++const order = (userId = 1) => ({ userId, bookId: 3, qty: 1, total: 13.5, createdAt: "2026-12-01T10:00:00.000Z" });
++
++test("tests never point at the real data file", () => {
++  assert.notEqual(ordersFile(), DEFAULT_ORDERS_FILE);
++  assert.equal(DEFAULT_ORDERS_FILE, path.join(APP, "data", "orders.json"));
++});
++
++test("with no file, the store starts from the existing orders and writes nothing", () => {
++  assert.deepEqual(allOrders(), seedOrders);
++  assert.equal(existsSync(file), false);
++});
++
++test("a new order is written to the file with the existing orders and the next number", () => {
++  const [saved] = saveNewOrders([order()]);
++  assert.equal(saved.id, 106);
++  const onDisk = JSON.parse(readFileSync(file, "utf8"));
++  assert.deepEqual(onDisk.map((o: { id: number }) => o.id), [101, 102, 103, 104, 105, 106]);
++});
++
++test("orders survive a restart (a fresh process reads them back)", () => {
++  const [saved] = saveNewOrders([order(2)]);
++  const script = `import { allOrders } from "./src/orderStore.ts"; console.log(JSON.stringify(allOrders().map((o) => o.id)));`;
++  const out = execFileSync(process.execPath, ["--input-type=module", "-e", script], {
++    cwd: APP,
++    env: { ...process.env, SHELF_ORDERS_FILE: file },
++    encoding: "utf8",
++  });
++  assert.ok(JSON.parse(out).includes(saved.id));
++});
++
++test("numbers carry on from the highest saved order in the file", () => {
++  saveNewOrders([order()]); // creates the file and directory
++  writeFileSync(file, JSON.stringify([{ ...order(), id: 500 }, { ...order(), id: 120 }]));
++  reloadOrders();
++  assert.equal(nextOrderId(), 501);
++  const added = saveNewOrders([order(), order()]);
++  assert.deepEqual(added.map((o) => o.id), [501, 502]);
++});
++
++test("an empty file starts numbering at 1", () => {
++  saveNewOrders([order()]);
++  writeFileSync(file, "[]");
++  reloadOrders();
++  assert.equal(saveNewOrders([order()])[0].id, 1);
++});
++
++test("a damaged file is refused, not replaced", () => {
++  saveNewOrders([order()]);
++  writeFileSync(file, "{not json");
++  reloadOrders();
++  assert.throws(() => allOrders(), /not valid JSON/);
++  assert.throws(() => saveNewOrders([order()]));
++  assert.equal(readFileSync(file, "utf8"), "{not json");
++});
++
++test("checkout saves to the file and a failed save keeps the cart", () => {
++  addToCart(7, findBook(1)!, 2);
++  const result = checkout(7);
++  assert.equal(result.ok, true);
++  reloadOrders();
++  const saved = allOrders().find((o) => result.ok && o.id === result.orderId);
++  assert.equal(saved?.userId, 7);
++  assert.equal(saved?.qty, 2);
++
++  writeFileSync(file, "garbage");
++  reloadOrders();
++  addToCart(7, findBook(2)!);
++  assert.equal(checkout(7).ok, false);
++  assert.equal(getCart(7).lines.length, 1);
++});
++
++test("existing orders still open for the customer who placed them", async () => {
++  const viewer = { uid: 1, role: "customer" as const };
++  assert.equal(getOrder(101, viewer)?.userId, 1);
++  const { url, server } = await startServer();
++  try {
++    const cookie = `shelf_session=${createSession(findUser(1)!)}`;
++    const res = await fetch(url + "/orders/101", { headers: { cookie } });
++    assert.equal(res.status, 200);
++    assert.match(await res.text(), /Salt and Signal/);
++  } finally {
++    server.close();
++  }
++});
++
++test("an order placed through the shop is still there after a restart", async () => {
++  const { url, server } = await startServer();
++  let location = "";
++  try {
++    const cookie = `shelf_session=${createSession(findUser(2)!)}`;
++    const headers = { cookie, "content-type": "application/x-www-form-urlencoded" };
++    await fetch(url + "/cart/add", { method: "POST", headers, body: "bookId=8", redirect: "manual" });
++    const res = await fetch(url + "/checkout", { method: "POST", headers, redirect: "manual" });
++    location = res.headers.get("location")!;
++    assert.match(location, /^\/orders\/106$/);
++  } finally {
++    server.close();
++  }
++  reloadOrders(); // as if the server restarted
++  assert.equal(allOrders().find((o) => o.id === 106)?.bookId, 8);
++});
+diff --git a/test/setup.ts b/test/setup.ts
+new file mode 100644
+index 0000000..af9a5c7
+--- /dev/null
++++ b/test/setup.ts
+@@ -0,0 +1,9 @@
++// Loaded before every test file (see the "test" script): points the order store at a
++// throwaway file per process so tests never read or write the real data/orders.json.
++import { mkdtempSync, rmSync } from "node:fs";
++import { tmpdir } from "node:os";
++import path from "node:path";
++
++const dir = mkdtempSync(path.join(tmpdir(), "shelf-test-"));
++process.env.SHELF_ORDERS_FILE = path.join(dir, "orders.json");
++process.on("exit", () => rmSync(dir, { recursive: true, force: true }));
