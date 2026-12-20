@@ -1,5 +1,7 @@
 {
  "task": "book-reviews",
+ "suite": "dev",
+ "app": "ts",
  "max_rounds": 10,
  "complaints_per_round": 2,
  "default_answer": "Use your judgment and go ahead.",

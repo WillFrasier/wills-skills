@@ -28,7 +28,6 @@ import score as scorer  # noqa: E402
 
 REPO = subprocess.run(["git", "-C", HERE, "rev-parse", "--show-toplevel"], capture_output=True, text=True).stdout.strip()
 SKILLS = f"{REPO}/.agents/skills"
-SHELF = f"{REPO}/test/apps/ts"
 FORCED = ("TH", "TS")  # arms whose team is fixed by arms/<arm>.md
 HOME = os.path.expanduser("~")
 RUN_ROOT = os.environ.get("TVS_RUN_ROOT", f"{HOME}/tvs-runs")
@@ -155,7 +154,7 @@ def main():
     root = os.path.realpath(os.path.join(RUN_ROOT, tag))
     d, sim_dir = f"{root}/shelf", f"{root}/sim"
     os.makedirs(sim_dir)
-    subprocess.run([f"{SHELF}/setup.sh", d], check=True, capture_output=True)
+    subprocess.run([f"{REPO}/test/apps/{spec.get('app', 'ts')}/setup.sh", d], check=True, capture_output=True)
     install_skills(d, arm)
     base = git(d, "rev-parse", "HEAD")
     base_branch = git(d, "rev-parse", "--abbrev-ref", "HEAD")

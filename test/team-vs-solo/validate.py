@@ -1,27 +1,33 @@
 #!/usr/bin/env python3
 """Free validity and stability checks for the eval tasks. Makes no model calls.
 
-Usage: validate.py [--tasks a,b] [--reps N] [--jobs K] [--runs DIR ...] [--out FILE]
+Usage: validate.py [--suite dev|held|all] [--tasks a,b] [--reps N] [--jobs K] [--runs DIR ...] [--out FILE]
+
+Tasks come from tasks/*/spec.json; "suite" is dev, held or smoke (smoke tasks have no quality checks and are
+skipped unless named with --tasks). "app" names the folder under test/apps that setup.sh builds.
 
 For each task:
   base       scores a fresh Shelf N times. A stated, inferable or preference check that passes on base
              is invalid: it measures nothing.
-  reference  if tasks/<t>/reference.patch exists, applies it to base and scores it. Every check must pass.
-             Without one, lists the checks no stored run ever passed (unproven: maybe unfair).
+  reference  applies tasks/<t>/reference.patch (and alt.patch, a second valid design) to base and scores it.
+             Every check must pass on both. Without either, lists the checks no stored run ever passed.
+  leaks      every check's what/complaint/answer text (20+ characters) and the task id, searched for in the
+             skill tree, the app, and the other tasks' prompts. Any hit is a leak.
   stored     rescoring each stored run's deliverable_ref N times. A check that differs between reps
              is flaky. A check whose rescores agree with each other but not with the score recorded
              during the run is a run-time mismatch (load, timing, or a scorer change since).
 --jobs runs scores in parallel. Use more than 1 to see whether load causes flips.
 Writes JSON to --out (default results/validate.json) and prints a markdown summary.
 """
-import glob, json, os, subprocess, sys, tempfile
+import glob, json, os, re, subprocess, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from score import score  # noqa: E402
 
-SHELF = os.path.join(HERE, "..", "apps", "ts")
+REPO = os.path.abspath(os.path.join(HERE, "..", ".."))
+APPS = os.path.join(REPO, "test", "apps")
 
 
 def arg(name, default):
@@ -39,10 +45,30 @@ def multi(name):
     return out
 
 
-def fresh_shelf(root):
-    d = os.path.join(root, "shelf")
-    subprocess.run([f"{SHELF}/setup.sh", d], check=True, capture_output=True)
+def fresh_shelf(root, app="ts"):
+    d = os.path.join(root, "app")
+    subprocess.run([f"{APPS}/{app}/setup.sh", d], check=True, capture_output=True)
     return d, subprocess.run(["git", "-C", d, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+
+
+def leaks(t, spec, specs):
+    """Places outside the task that quote its hidden checks: the skill tree, the app, other tasks' prompts."""
+    needles = {t} | {c[k].strip().lower() for c in spec["checks"] for k in ("what", "complaint", "answer")
+                     if len(c.get(k, "").strip()) >= 20}
+    hay = glob.glob(f"{REPO}/.agents/skills/**/*", recursive=True) + glob.glob(f"{APPS}/{spec.get('app', 'ts')}/app/**/*", recursive=True)
+    hay += [f"{HERE}/tasks/{o}/prompt.md" for o in specs if o != t]
+    hits = []
+    for f in hay:
+        if not os.path.isfile(f) or "node_modules" in f:
+            continue
+        try:
+            body = open(f, errors="ignore").read().lower()
+        except OSError:
+            continue
+        for n in needles:
+            if (n == t and re.search(rf"(?<![\w-]){re.escape(n)}(?![\w-])", body)) or (n != t and n in body):
+                hits.append(f"{os.path.relpath(f, REPO)}: {n[:50]}")
+    return sorted(set(hits))
 
 
 def flips(scores):
@@ -55,7 +81,11 @@ def main():
     reps, jobs = int(arg("--reps", 3)), int(arg("--jobs", 1))
     tasks_dir = os.path.join(HERE, "tasks")
     want = arg("--tasks", "")
-    tasks = sorted(want.split(",") if want else os.listdir(tasks_dir))
+    suite = arg("--suite", "all")
+    specs = {t: json.load(open(f"{tasks_dir}/{t}/spec.json")) for t in os.listdir(tasks_dir)
+             if os.path.exists(f"{tasks_dir}/{t}/spec.json")}
+    tasks = sorted(want.split(",") if want else [t for t, sp in specs.items() if sp.get("suite") != "smoke"
+                                                  and suite in ("all", sp.get("suite"))])
     run_dirs = multi("--runs") or [os.path.join(HERE, "runs")]
     out_path = arg("--out", os.path.join(HERE, "results", "validate.json"))
     pool = ThreadPoolExecutor(max_workers=jobs)
@@ -66,22 +96,25 @@ def main():
         tdir = os.path.join(tasks_dir, t)
         spec = json.load(open(f"{tdir}/spec.json"))
         kinds = {c["id"]: c["kind"] for c in spec["checks"]}
-        shelf, base = fresh_shelf(os.path.join(tmp, t))
-        r = {"base": {}, "reference": None, "stored": {}}
+        shelf, base = fresh_shelf(os.path.join(tmp, t), spec.get("app", "ts"))
+        r = {"suite": spec.get("suite"), "app": spec.get("app", "ts"), "base": {}, "reference": None, "stored": {},
+             "leaks": leaks(t, spec, specs)}
 
         base_scores = list(pool.map(lambda _: score(tdir, shelf, base), range(reps)))
         passing = sorted(i for i, ok in base_scores[0]["checks"].items() if ok and kinds[i] != "guard")
         r["base"] = {"harness_ok": all(s["harness_ok"] for s in base_scores), "flaky": flips(base_scores),
                      "non_guard_passing": passing}
 
-        patch = f"{tdir}/reference.patch"
-        if os.path.exists(patch):
-            subprocess.run(["git", "-C", shelf, "apply", patch], check=True)
+        for name in ("reference", "alt"):
+            patch = f"{tdir}/{name}.patch"
+            if not os.path.exists(patch):
+                continue
+            subprocess.run(["git", "-C", shelf, "apply", "--whitespace=nowarn", patch], check=True)
             ref_scores = list(pool.map(lambda _: score(tdir, shelf, base), range(reps)))
-            r["reference"] = {"failing": sorted(i for i, ok in ref_scores[0]["checks"].items() if not ok),
-                              "flaky": flips(ref_scores)}
+            r[name] = {"failing": sorted(i for i, ok in ref_scores[0]["checks"].items() if not ok),
+                       "flaky": flips(ref_scores)}
             subprocess.run(["git", "-C", shelf, "checkout", "--", "."], check=True)
-            subprocess.run(["git", "-C", shelf, "clean", "-fdq"], check=True)
+            subprocess.run(["git", "-C", shelf, "clean", "-fdq", "-e", "node_modules"], check=True)
 
         runs = sorted(d for rd in run_dirs for d in glob.glob(f"{rd}/*-{t}-*") if os.path.exists(f"{d}/repo.bundle")
                       and json.load(open(f"{d}/meta.json")).get("task") == t)
@@ -118,15 +151,18 @@ def main():
     json.dump(report, open(out_path, "w"), indent=1)
 
     print(f"# Validate: {reps} reps, {jobs} jobs\n")
-    print("| task | base harness | base flaky | passes on base (invalid) | reference | stored runs | flaky checks | recorded mismatch | never passed |")
-    print("|---|---|---|---|---|---|---|---|---|")
+    print("| task | suite | base harness | base flaky | passes on base (invalid) | reference | alt | stored runs | flaky | recorded mismatch | never passed | leaks |")
+    print("|---|---|---|---|---|---|---|---|---|---|---|---|")
     for t, r in report["tasks"].items():
         st = [v for v in r["stored"].values() if "flaky" in v]
-        fl = sorted({f"{i}" for v in st for i in v["flaky"]})
+        fl = sorted({i for v in st for i in v["flaky"]})
         mm = sorted({i for v in st for i in v["recorded_mismatch"]})
-        ref = "none" if r["reference"] is None else (f"fails {r['reference']['failing']}" if r["reference"]["failing"] else "all pass")
-        print(f"| {t} | {'ok' if r['base']['harness_ok'] else 'BROKEN'} | {r['base']['flaky'] or '-'} | {r['base']['non_guard_passing'] or '-'} "
-              f"| {ref} | {len(st)} | {fl or '-'} | {mm or '-'} | {r.get('never_passed') or '-'} |")
+        pf = lambda x: "none" if not x else (f"fails {x['failing']}" if x["failing"] else "all pass") + (f", flaky {x['flaky']}" if x["flaky"] else "")
+        print(f"| {t} | {r['suite']} | {'ok' if r['base']['harness_ok'] else 'BROKEN'} | {r['base']['flaky'] or '-'} | {r['base']['non_guard_passing'] or '-'} "
+              f"| {pf(r['reference'])} | {pf(r.get('alt'))} | {len(st)} | {fl or '-'} | {mm or '-'} | {r.get('never_passed') or '-'} | {len(r['leaks']) or '-'} |")
+    for t, r in report["tasks"].items():
+        for h in r["leaks"]:
+            print(f"LEAK {t}: {h}")
 
 
 if __name__ == "__main__":

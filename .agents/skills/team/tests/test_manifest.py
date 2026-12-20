@@ -196,7 +196,7 @@ with tempfile.TemporaryDirectory() as t:
     (team / "expectations").mkdir()
     (team / "expectations" / "task-1.md").write_text("""| id | expectation | source | decision | check |
 |---|---|---|---|---|
-| E1 | only buyers can review | product sense | build | met: test 'non-buyer gets 403' |
+| E1 | only members can post | product sense | build | met: test 'non-member gets 403' |
 | E2 | newest first | repo | build | unmet: sorted oldest first |
 | E3 | admin can remove | product sense | build | |
 | E4 | photo uploads | product sense | skip: out of scope | |

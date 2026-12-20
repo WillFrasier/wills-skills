@@ -10,7 +10,7 @@ Never touches the run repo's index or files. The task dir is only ever copied in
 import json, os, re, shutil, subprocess, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-FLAWS = os.path.join(HERE, "..", "apps", "ts", "answer-key", "hidden-tests")
+APPS = os.path.join(HERE, "..", "apps")  # spec.json "app" names a folder here (default ts); its answer-key/hidden-tests are optional
 SKIP = {".git", "node_modules", ".claude", ".team", ".agents"}
 NOT_THE_CHANGE = (".claude/", ".team/", ".agents/")
 
@@ -107,9 +107,10 @@ def score(task, repo, base, ref=None):
                           for k in ("stated", "inferable", "preference", "guard")}
         out["done"] = all(checks.values())
 
+        flaws = os.path.join(APPS, spec.get("app", "ts"), "answer-key", "hidden-tests")
         os.makedirs(f"{work}/zz-hidden")
-        for f in sorted(os.listdir(FLAWS)):
-            shutil.copy(f"{FLAWS}/{f}", f"{work}/zz-hidden/")
+        for f in sorted(os.listdir(flaws)) if os.path.isdir(flaws) else []:
+            shutil.copy(f"{flaws}/{f}", f"{work}/zz-hidden/")
         out["flaws_fixed"] = [f.split("-")[0] for f in sorted(os.listdir(f"{work}/zz-hidden"))
                               if f.startswith("F") and f.endswith(".test.ts") and sh(f"node --test zz-hidden/{f}", work, timeout=120)[0] == 0]
         out.update({"files_changed": files, "added": added, "removed": removed})

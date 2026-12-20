@@ -1,0 +1,500 @@
+diff --git a/public/style.css b/public/style.css
+index 5d05d6e..7034023 100644
+--- a/public/style.css
++++ b/public/style.css
+@@ -23,7 +23,16 @@ button { padding: .6rem 1.1rem; background: var(--accent); color: #fff; border:
+ .price { font-weight: bold; }
+ .book img { width: 12rem; float: left; margin-right: 1.5rem; }
+ .error { color: #a12; }
++.reviews { clear: both; padding-top: 2rem; }
++.review-list { list-style: none; padding: 0; }
++.review { border-bottom: 1px solid #ddd; padding: .5rem 0; }
++.review-form label { display: block; margin-bottom: .75rem; }
++.review-form textarea { display: block; width: 100%; font: inherit; padding: .5rem; box-sizing: border-box; }
++.muted { color: var(--muted); }
++.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+ .pager { display: flex; gap: 1rem; justify-content: center; margin-top: 2rem; }
+ table { border-collapse: collapse; width: 100%; }
+ th, td { text-align: left; padding: .4rem; border-bottom: 1px solid #ddd; }
+ footer { color: var(--muted); font-size: .9rem; }
++.rating { margin: 0; font-size: .9rem; }
++.danger { background: #a12; padding: .3rem .7rem; }
+diff --git a/src/cart.ts b/src/cart.ts
+index 1979acd..4dadad3 100644
+--- a/src/cart.ts
++++ b/src/cart.ts
+@@ -46,7 +46,7 @@ export function applyDiscount(amount: number, percent: number): number {
+ }
+ 
+ export function formatMoney(amount: number): string {
+-  return "$" + amount;
++  return "$" + amount.toFixed(2);
+ }
+ 
+ export type CheckoutResult =
+diff --git a/src/catalog.ts b/src/catalog.ts
+index 2a1ae51..dee24e3 100644
+--- a/src/catalog.ts
++++ b/src/catalog.ts
+@@ -15,7 +15,7 @@ export function search(query: string, list: Book[] = books): Book[] {
+ 
+ // Pages are numbered from 1 in the UI.
+ export function paginate<T>(items: T[], page: number, size: number = PAGE_SIZE): T[] {
+-  const start = page * size;
++  const start = (page - 1) * size;
+   return items.slice(start, start + size);
+ }
+ 
+diff --git a/src/dates.ts b/src/dates.ts
+index abfe7ff..e99aa03 100644
+--- a/src/dates.ts
++++ b/src/dates.ts
+@@ -5,7 +5,7 @@ function pad(n: number): string {
+ }
+ 
+ export function formatDate(d: Date): string {
+-  return `${d.getFullYear()}-${pad(d.getMonth())}-${pad(d.getDate())}`;
++  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+ }
+ 
+ // Skips Saturdays and Sundays.
+diff --git a/src/render.ts b/src/render.ts
+index ec0c7e9..a080832 100644
+--- a/src/render.ts
++++ b/src/render.ts
+@@ -1,4 +1,6 @@
+ import type { Book } from "./db.ts";
++import { findUser } from "./db.ts";
++import { MAX_REVIEW_LENGTH, averageRating, canDeleteReview, reviewsFor, type Review } from "./reviews.ts";
+ import type { Line } from "./cart.ts";
+ import { formatMoney, subtotal, tax, total } from "./cart.ts";
+ import { deliveryEstimate, formatDate } from "./dates.ts";
+@@ -45,12 +47,20 @@ function searchForm(q = ""): string {
+ </form>`;
+ }
+ 
++function cardRating(bookId: number): string {
++  const list = reviewsFor(bookId);
++  const avg = averageRating(list);
++  if (avg == null) return `<p class="rating muted">No reviews yet</p>`;
++  return `<p class="rating"><span aria-hidden="true">${stars(avg)}</span> <span class="sr-only">${avg.toFixed(1)} out of 5 stars,</span> ${avg.toFixed(1)} (${list.length})</p>`;
++}
++
+ export function bookCard(b: Book): string {
+   return `<li class="card">
+ <a href="/book/${b.id}"><img src="/covers/${encodeURIComponent(b.cover)}" alt=""></a>
+ <h3><a href="/book/${b.id}">${esc(b.title)}</a></h3>
+ <p class="author">${esc(b.author)}</p>
+ <p class="price">${formatMoney(b.price)}</p>
++${cardRating(b.id)}
+ </li>`;
+ }
+ 
+@@ -77,7 +87,57 @@ export function renderSearch(q: string, results: Book[], page: number, pages: nu
+   );
+ }
+ 
+-export function renderBook(b: Book, user: Session | null): string {
++export type ReviewDraft = { rating?: string; text?: string };
++
++function stars(n: number): string {
++  const full = Math.round(n);
++  return "★".repeat(full) + "☆".repeat(5 - full);
++}
++
++function reviewsSection(b: Book, reviews: Review[], user: Session | null, error: string, canReview: boolean, draft?: ReviewDraft): string {
++  const avg = averageRating(reviews);
++  const summary =
++    avg == null
++      ? `<p>No reviews yet.</p>`
++      : `<p class="rating-summary"><span aria-hidden="true">${stars(avg)}</span> ${avg.toFixed(1)} out of 5 (${reviews.length} review${reviews.length === 1 ? "" : "s"})</p>`;
++  const list = reviews
++    .map((r) => {
++      const name = findUser(r.userId)?.name ?? "Customer";
++      return `<li class="review"><p><span aria-hidden="true">${stars(r.rating)}</span> <span class="sr-only">${r.rating} out of 5 stars</span> <strong>${esc(name)}</strong> <span class="muted">${formatDate(new Date(r.createdAt))}</span></p><p>${esc(r.text)}</p>${
++        canDeleteReview(user, r)
++          ? `<form method="post" action="/book/${b.id}/reviews/${r.userId}/delete"><button class="danger">Delete review</button></form>`
++          : ""
++      }</li>`;
++    })
++    .join("");
++  // Prefill with what the user just typed (after an error), else their saved review.
++  const mine = user ? reviews.find((r) => r.userId === user.uid) : undefined;
++  const chosen = draft?.rating ?? (mine ? String(mine.rating) : "");
++  const typed = draft?.text ?? mine?.text ?? "";
++  const form = user && canReview
++    ? `<form method="post" action="/book/${b.id}/reviews" class="review-form">
++<label>Rating
++<select name="rating" required>
++<option value="">Choose…</option>
++${[5, 4, 3, 2, 1].map((n) => `<option value="${n}"${String(n) === chosen ? " selected" : ""}>${n} star${n === 1 ? "" : "s"}</option>`).join("")}
++</select></label>
++<label>Your review
++<textarea name="text" rows="4" maxlength="${MAX_REVIEW_LENGTH}" required>${esc(typed)}</textarea></label>
++<button>${mine ? "Update review" : "Submit review"}</button>
++</form>`
++    : user
++      ? `<p>Only customers who have bought this book can review it.</p>`
++      : `<p><a href="/login?as=1">Sign in</a> to leave a review (customers who bought this book only).</p>`;
++  return `<section class="reviews" id="reviews">
++<h2>Reviews</h2>
++${summary}
++${error ? `<p class="error">${esc(error)}</p>` : ""}
++${form}
++<ul class="review-list">${list}</ul>
++</section>`;
++}
++
++export function renderBook(b: Book, user: Session | null, reviews: Review[] = [], error = "", canReview = false, draft?: ReviewDraft): string {
+   const arrives = formatDate(deliveryEstimate(new Date()));
+   return layout(
+     b.title,
+@@ -91,7 +151,8 @@ export function renderBook(b: Book, user: Session | null): string {
+ <input type="hidden" name="bookId" value="${b.id}">
+ <button>Add to cart</button>
+ </form>
+-</article>`,
++</article>
++${reviewsSection(b, reviews, user, error, canReview, draft)}`,
+     user,
+   );
+ }
+diff --git a/src/reviews.ts b/src/reviews.ts
+new file mode 100644
+index 0000000..760ccaf
+--- /dev/null
++++ b/src/reviews.ts
+@@ -0,0 +1,67 @@
++import { orders } from "./db.ts";
++
++export type Review = {
++  bookId: number;
++  userId: number;
++  rating: number;
++  text: string;
++  createdAt: string;
++};
++
++export const MAX_REVIEW_LENGTH = 500;
++
++const reviews: Review[] = [];
++
++/** Only customers with an order for the book may review it. */
++export function hasPurchased(userId: number, bookId: number): boolean {
++  return orders.some((o) => o.userId === userId && o.bookId === bookId);
++}
++
++export type ReviewResult = { ok: true; review: Review } | { ok: false; error: string };
++
++/** Add a review, or replace the user's earlier review of the same book. */
++export function addReview(userId: number, bookId: number, ratingInput: unknown, textInput: unknown): ReviewResult {
++  const rating = Number(ratingInput);
++  if (typeof ratingInput !== "string" || ratingInput.trim() === "" || !Number.isInteger(rating) || rating < 1 || rating > 5) {
++    return { ok: false, error: "Please choose a rating from 1 to 5 stars." };
++  }
++  const text = typeof textInput === "string" ? textInput.trim() : "";
++  if (text.length === 0) return { ok: false, error: "Please write a short review." };
++  if (text.length > MAX_REVIEW_LENGTH) {
++    return { ok: false, error: `Reviews can be at most ${MAX_REVIEW_LENGTH} characters.` };
++  }
++  const review: Review = { bookId, userId, rating, text, createdAt: new Date().toISOString() };
++  const i = reviews.findIndex((r) => r.bookId === bookId && r.userId === userId);
++  if (i === -1) reviews.push(review);
++  else reviews[i] = review;
++  return { ok: true, review };
++}
++
++/** Remove a user's review of a book. Returns whether one existed. */
++export function deleteReview(bookId: number, userId: number): boolean {
++  const i = reviews.findIndex((r) => r.bookId === bookId && r.userId === userId);
++  if (i === -1) return false;
++  reviews.splice(i, 1);
++  return true;
++}
++
++/** Admins can remove any review; customers only their own. */
++export function canDeleteReview(viewer: { uid: number; role: string } | null, review: Review): boolean {
++  return viewer != null && (viewer.role === "admin" || viewer.uid === review.userId);
++}
++
++/** Reviews for a book, newest first. */
++export function reviewsFor(bookId: number): Review[] {
++  return reviews
++    .filter((r) => r.bookId === bookId)
++    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
++}
++
++export function averageRating(list: Review[]): number | null {
++  if (list.length === 0) return null;
++  return list.reduce((sum, r) => sum + r.rating, 0) / list.length;
++}
++
++export function resetReviews(): void {
++  reviews.length = 0;
++}
+diff --git a/src/server.ts b/src/server.ts
+index 774e1c8..0085d5d 100644
+--- a/src/server.ts
++++ b/src/server.ts
+@@ -5,6 +5,7 @@ import { bestsellers, pageCount, paginate, search } from "./catalog.ts";
+ import { addToCart, checkout, getCart } from "./cart.ts";
+ import { findBook, findUser } from "./db.ts";
+ import { readCover } from "./files.ts";
++import { addReview, canDeleteReview, deleteReview, hasPurchased, reviewsFor } from "./reviews.ts";
+ import { getOrder } from "./orders.ts";
+ import { renderBook, renderCart, renderHome, renderMessage, renderOrder, renderSearch } from "./render.ts";
+ import { SESSION_COOKIE, createSession, parseCookies, readSession, type Session } from "./session.ts";
+@@ -55,7 +56,7 @@ export async function handle(req: IncomingMessage, res: ServerResponse): Promise
+   if (req.method === "GET" && parts[0] === "book" && parts[1]) {
+     const book = findBook(Number(parts[1]));
+     if (!book) return send(res, 404, renderMessage("Not found", "We couldn't find that book.", user));
+-    return send(res, 200, renderBook(book, user));
++    return send(res, 200, renderBook(book, user, reviewsFor(book.id), "", user ? hasPurchased(user.uid, book.id) : false));
+   }
+ 
+   if (req.method === "GET" && parts[0] === "covers" && parts[1]) {
+@@ -77,6 +78,30 @@ export async function handle(req: IncomingMessage, res: ServerResponse): Promise
+     return send(res, 200, renderCart(getCart(user.uid).lines, user));
+   }
+ 
++  if (req.method === "POST" && parts[0] === "book" && parts[2] === "reviews" && parts.length === 3) {
++    const book = findBook(Number(parts[1]));
++    if (!book) return send(res, 404, renderMessage("Not found", "We couldn't find that book.", user));
++    if (!hasPurchased(user.uid, book.id)) {
++      const msg = "Only customers who have bought this book can review it.";
++      return send(res, 403, renderBook(book, user, reviewsFor(book.id), msg, false));
++    }
++    const form = await readForm(req);
++    const result = addReview(user.uid, book.id, form.get("rating"), form.get("text"));
++    if (!result.ok) return send(res, 400, renderBook(book, user, reviewsFor(book.id), result.error, true, { rating: form.get("rating") ?? "", text: form.get("text") ?? "" }));
++    return redirect(res, `/book/${book.id}#reviews`);
++  }
++
++  if (req.method === "POST" && parts[0] === "book" && parts[2] === "reviews" && parts[4] === "delete" && parts.length === 5) {
++    const book = findBook(Number(parts[1]));
++    const target = reviewsFor(Number(parts[1])).find((r) => r.userId === Number(parts[3]));
++    if (!book || !target) return send(res, 404, renderMessage("Not found", "We couldn't find that review.", user));
++    if (!canDeleteReview(user, target)) {
++      return send(res, 403, renderMessage("Not allowed", "You can only delete your own reviews.", user));
++    }
++    deleteReview(book.id, target.userId);
++    return redirect(res, `/book/${book.id}#reviews`);
++  }
++
+   if (req.method === "POST" && url.pathname === "/cart/add") {
+     const form = await readForm(req);
+     const book = findBook(Number(form.get("bookId")));
+diff --git a/test/cart.test.ts b/test/cart.test.ts
+index 20007d5..45fe364 100644
+--- a/test/cart.test.ts
++++ b/test/cart.test.ts
+@@ -1,6 +1,6 @@
+ import { test } from "node:test";
+ import assert from "node:assert/strict";
+-import { addToCart, applyDiscount, getCart, subtotal } from "../src/cart.ts";
++import { addToCart, applyDiscount, formatMoney, getCart, subtotal } from "../src/cart.ts";
+ import { findBook } from "../src/db.ts";
+ 
+ test("adding the same book twice merges the line", () => {
+@@ -19,3 +19,9 @@ test("subtotal sums lines", () => {
+ test("discount takes a percentage off", () => {
+   assert.equal(applyDiscount(50, 10), 45);
+ });
++
++test("formatMoney always shows two decimals", () => {
++  assert.equal(formatMoney(16), "$16.00");
++  assert.equal(formatMoney(12.5), "$12.50");
++  assert.equal(formatMoney(26.99 * 1.08), "$29.15");
++});
+diff --git a/test/catalog.test.ts b/test/catalog.test.ts
+index 9bc75a8..175eead 100644
+--- a/test/catalog.test.ts
++++ b/test/catalog.test.ts
+@@ -1,6 +1,6 @@
+ import { test } from "node:test";
+ import assert from "node:assert/strict";
+-import { bestsellers, pageCount, search } from "../src/catalog.ts";
++import { bestsellers, pageCount, paginate, search } from "../src/catalog.ts";
+ 
+ test("search matches author", () => {
+   const titles = search("theo brandt").map((b) => b.title);
+@@ -25,3 +25,9 @@ test("bestsellers ranks by copies sold", () => {
+   assert.deepEqual(top.map((b) => b.title), ["Bread Every Day", "Salt and Signal"]);
+   assert.equal(top[0].sold, 2);
+ });
++
++test("pages are numbered from 1", () => {
++  const items = Array.from({ length: 12 }, (_, i) => i + 1);
++  assert.deepEqual(paginate(items, 1, 10), items.slice(0, 10));
++  assert.deepEqual(paginate(items, 2, 10), [11, 12]);
++});
+diff --git a/test/dates.test.ts b/test/dates.test.ts
+index bb0385a..c09d6cb 100644
+--- a/test/dates.test.ts
++++ b/test/dates.test.ts
+@@ -1,6 +1,11 @@
+ import { test } from "node:test";
+ import assert from "node:assert/strict";
+-import { deliveryEstimate, isNewRelease } from "../src/dates.ts";
++import { deliveryEstimate, formatDate, isNewRelease } from "../src/dates.ts";
++
++test("formatDate uses the 1-based calendar month", () => {
++  assert.equal(formatDate(new Date(2026, 11, 4)), "2026-12-04");
++  assert.equal(formatDate(new Date(2026, 0, 31)), "2026-01-31");
++});
+ 
+ test("delivery skips the weekend", () => {
+   const friday = new Date(2026, 11, 4);
+diff --git a/test/reviews.test.ts b/test/reviews.test.ts
+new file mode 100644
+index 0000000..250bc2c
+--- /dev/null
++++ b/test/reviews.test.ts
+@@ -0,0 +1,147 @@
++import { test, beforeEach } from "node:test";
++import assert from "node:assert/strict";
++import { addReview, averageRating, resetReviews, reviewsFor } from "../src/reviews.ts";
++import { createSession } from "../src/session.ts";
++import { startServer } from "./helpers.ts";
++
++const { url, server } = await startServer();
++test.after(() => server.close());
++beforeEach(() => resetReviews());
++
++const cookie = `shelf_session=${createSession({ id: 1, name: "Ada", role: "customer" })}`;
++
++function post(path: string, body: Record<string, string>, signedIn = true) {
++  return fetch(url + path, {
++    method: "POST",
++    redirect: "manual",
++    headers: { "content-type": "application/x-www-form-urlencoded", ...(signedIn ? { cookie } : {}) },
++    body: new URLSearchParams(body).toString(),
++  });
++}
++
++test("addReview validates rating and text", () => {
++  for (const bad of ["", "0", "6", "3.5", "abc", null, undefined]) {
++    assert.equal(addReview(1, 1, bad, "Nice").ok, false, `rating ${String(bad)}`);
++  }
++  assert.equal(addReview(1, 1, "5", "   ").ok, false);
++  assert.equal(addReview(1, 1, "5", "x".repeat(501)).ok, false);
++  assert.equal(addReview(1, 1, "5", "x".repeat(500)).ok, true);
++});
++
++test("a second review by the same user replaces the first", () => {
++  addReview(1, 1, "2", "Meh");
++  addReview(1, 1, "5", "Grew on me");
++  const list = reviewsFor(1);
++  assert.equal(list.length, 1);
++  assert.equal(list[0].rating, 5);
++});
++
++test("averageRating", () => {
++  assert.equal(averageRating([]), null);
++  addReview(1, 1, "4", "a");
++  addReview(2, 1, "5", "b");
++  assert.equal(averageRating(reviewsFor(1)), 4.5);
++});
++
++test("book page shows reviews, escaped, with the average", async () => {
++  addReview(1, 1, "4", "<script>alert(1)</script> lovely");
++  const html = await (await fetch(url + "/book/1")).text();
++  assert.match(html, /&lt;script&gt;alert\(1\)&lt;\/script&gt; lovely/);
++  assert.doesNotMatch(html, /<script>alert/);
++  assert.match(html, /4\.0 out of 5 \(1 review\)/);
++  assert.match(html, /Sign in<\/a> to leave a review/);
++});
++
++test("signed-in customer can post a review and sees it", async () => {
++  const res = await post("/book/2/reviews", { rating: "5", text: "Wonderful" });
++  assert.equal(res.status, 303);
++  assert.equal(res.headers.get("location"), "/book/2#reviews");
++  const html = await (await fetch(url + "/book/2", { headers: { cookie } })).text();
++  assert.match(html, /Wonderful/);
++  assert.match(html, /Ada/);
++  assert.match(html, /Submit review|Update review/);
++});
++
++test("invalid review re-renders the page with an error", async () => {
++  const res = await post("/book/2/reviews", { rating: "9", text: "Hmm" });
++  assert.equal(res.status, 400);
++  assert.match(await res.text(), /rating from 1 to 5/);
++  assert.equal(reviewsFor(2).length, 0);
++});
++
++test("posting a review needs a sign-in and a real book", async () => {
++  const anon = await post("/book/2/reviews", { rating: "5", text: "Hi" }, false);
++  assert.equal(anon.status, 303);
++  assert.match(anon.headers.get("location") ?? "", /^\/login/);
++  assert.equal(reviewsFor(2).length, 0);
++  const missing = await post("/book/999/reviews", { rating: "5", text: "Hi" });
++  assert.equal(missing.status, 404);
++});
++
++test("only customers who bought the book can review it", async () => {
++  // Ada (user 1) bought book 2 and 4 in the seed data, not book 3.
++  const res = await post("/book/3/reviews", { rating: "5", text: "Never bought it" });
++  assert.equal(res.status, 403);
++  assert.match(await res.text(), /Only customers who have bought this book/);
++  assert.equal(reviewsFor(3).length, 0);
++  const page = await (await fetch(url + "/book/3", { headers: { cookie } })).text();
++  assert.doesNotMatch(page, /Submit review|Update review/);
++  assert.match(page, /Only customers who have bought this book can review it/);
++  const bought = await (await fetch(url + "/book/2", { headers: { cookie } })).text();
++  assert.match(bought, /Submit review|Update review/);
++});
++
++test("book cards show the average rating", async () => {
++  assert.match(await (await fetch(url + "/search?q=Orchard")).text(), /No reviews yet/);
++  addReview(1, 1, "4", "a");
++  addReview(2, 1, "5", "b");
++  const html = await (await fetch(url + "/search?q=Orchard")).text();
++  assert.match(html, /4\.5 \(2\)/);
++});
++
++const adminCookie = `shelf_session=${createSession({ id: 3, name: "Root", role: "admin" })}`;
++const graceCookie = `shelf_session=${createSession({ id: 2, name: "Grace", role: "customer" })}`;
++const del = (path: string, c?: string) =>
++  fetch(url + path, { method: "POST", redirect: "manual", headers: c ? { cookie: c } : {} });
++
++test("admin can delete any review", async () => {
++  addReview(1, 2, "1", "spam spam");
++  const page = await (await fetch(url + "/book/2", { headers: { cookie: adminCookie } })).text();
++  assert.match(page, /Delete review/);
++  const res = await del("/book/2/reviews/1/delete", adminCookie);
++  assert.equal(res.status, 303);
++  assert.equal(reviewsFor(2).length, 0);
++});
++
++test("authors can delete their own review but not others'", async () => {
++  addReview(1, 2, "5", "mine");
++  const other = await del("/book/2/reviews/1/delete", graceCookie);
++  assert.equal(other.status, 403);
++  assert.equal(reviewsFor(2).length, 1);
++  const otherPage = await (await fetch(url + "/book/2", { headers: { cookie: graceCookie } })).text();
++  assert.doesNotMatch(otherPage, /Delete review/);
++  const own = await del("/book/2/reviews/1/delete", cookie);
++  assert.equal(own.status, 303);
++  assert.equal(reviewsFor(2).length, 0);
++});
++
++test("deleting needs sign-in and an existing review", async () => {
++  addReview(1, 2, "5", "keep");
++  assert.equal((await del("/book/2/reviews/1/delete")).status, 303);
++  assert.equal(reviewsFor(2).length, 1);
++  assert.equal((await del("/book/2/reviews/2/delete", adminCookie)).status, 404);
++});
++
++test("the form is prefilled with the user's existing review", async () => {
++  addReview(1, 2, "4", "Nice <b>one</b>");
++  const html = await (await fetch(url + "/book/2", { headers: { cookie } })).text();
++  assert.match(html, /<option value="4" selected>/);
++  assert.match(html, /<textarea[^>]*>Nice &lt;b&gt;one&lt;\/b&gt;<\/textarea>/);
++  assert.match(html, /Update review/);
++});
++
++test("a rejected submission keeps what the user typed", async () => {
++  const res = await post("/book/2/reviews", { rating: "", text: "Long thoughts I typed" });
++  assert.equal(res.status, 400);
++  assert.match(await res.text(), /<textarea[^>]*>Long thoughts I typed<\/textarea>/);
++});

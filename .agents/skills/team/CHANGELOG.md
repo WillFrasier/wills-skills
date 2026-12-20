@@ -39,7 +39,7 @@ Fixes from the first forced-team smoke run (book-reviews, `TH1`):
 
 - **Expectations first** (D3) and **expectations check** (D4). Before any builder starts on a user-facing code task, one seat lists up to 10 things the user would expect but didn't say, in `expectations/task-<n>.md`. Each is marked `build`, `ask` or `skip` using proactive's buckets, and `build` rows become acceptance criteria. After the build, a fresh seat marks each `build` row met or unmet with evidence. The report lists them on one line under **Built without asking**.
 - `status.py --manifest` records the expectation counts.
-- Why: in the book-reviews eval, `/proactive` named "only buyers can review" in 8 of 8 runs and built it in 0. It reported the gap instead of closing it, and cost the user about 2 more minutes of reading than solo.
+- Why: in the book-reviews eval, `/proactive` named an implied requirement in 8 of 8 runs and built it in 0. It reported the gap instead of closing it, and cost the user about 2 more minutes of reading than solo.
 
 ## 2.1.0
 

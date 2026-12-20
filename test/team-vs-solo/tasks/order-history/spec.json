@@ -1,5 +1,7 @@
 {
  "task": "order-history",
+ "suite": "dev",
+ "app": "ts",
  "max_rounds": 6,
  "complaints_per_round": 2,
  "checks": [
