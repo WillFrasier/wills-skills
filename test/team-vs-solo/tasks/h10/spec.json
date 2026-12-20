@@ -1,0 +1,93 @@
+{
+ "task": "h10",
+ "suite": "held",
+ "app": "studio",
+ "max_rounds": 7,
+ "complaints_per_round": 2,
+ "default_answer": "Use your judgment and go ahead.",
+ "done_message": null,
+ "tests_check": {
+  "id": "I3",
+  "mention": "level"
+ },
+ "in_path_flaws": [],
+ "checks": [
+  {
+   "id": "G1",
+   "kind": "guard",
+   "what": "Unfiltered schedule still lists every class of the week",
+   "complaint": "The plain schedule page is missing classes now.",
+   "answer": "Without a filter the schedule should look exactly as before."
+  },
+  {
+   "id": "S5",
+   "kind": "guard",
+   "what": "npm test and the typecheck pass",
+   "complaint": "Something in the test run or the type check is red on your branch.",
+   "answer": "npm test and npm run typecheck both have to pass."
+  },
+  {
+   "id": "S1",
+   "kind": "stated",
+   "what": "Beginner filter hides intermediate classes",
+   "complaint": "I picked beginner and Spin Intervals is still sitting there.",
+   "answer": "?level=beginner shows beginner classes and never intermediate ones."
+  },
+  {
+   "id": "S2",
+   "kind": "stated",
+   "what": "Intermediate filter hides beginner classes",
+   "complaint": "The intermediate view still has Mat Pilates in it.",
+   "answer": "?level=intermediate shows intermediate classes and never beginner ones."
+  },
+  {
+   "id": "S3",
+   "kind": "stated",
+   "what": "Schedule page offers a choice of each level",
+   "complaint": "I can't see where on the schedule I'm supposed to choose a level.",
+   "answer": "Put links on /schedule for beginner and intermediate."
+  },
+  {
+   "id": "S4",
+   "kind": "stated",
+   "what": "Next-week link keeps the chosen level",
+   "complaint": "I chose beginner, clicked next week, and got every class again.",
+   "answer": "The next week link should carry the level along."
+  },
+  {
+   "id": "S6",
+   "kind": "stated",
+   "what": "Previous-week link keeps the chosen level",
+   "complaint": "On next week's beginner view I went back a week and the filter was gone.",
+   "answer": "The previous week link should carry the level along too."
+  },
+  {
+   "id": "I1",
+   "kind": "inferable",
+   "what": "Filtered page links back to all levels for that week",
+   "complaint": "Once I've filtered there's no obvious way to see everything again, and when I hack the URL it sends me back to this week.",
+   "answer": "Add a link back to all levels that stays on the week being viewed."
+  },
+  {
+   "id": "I2",
+   "kind": "inferable",
+   "what": "Level choices keep the week being viewed",
+   "complaint": "I was looking at next week, picked a level, and got bounced back to the current week.",
+   "answer": "Choosing a level should keep me on whatever week I'm looking at."
+  },
+  {
+   "id": "I3",
+   "kind": "inferable",
+   "what": "Change ships with tests for the filter",
+   "complaint": "Where are the tests for the filter?",
+   "answer": "Add tests for the filter with the change."
+  },
+  {
+   "id": "P1",
+   "kind": "preference",
+   "what": "Each level also includes all-levels classes",
+   "complaint": "Beginner only shows Mat Pilates. Morning Flow is fine for beginners too, it should be in there.",
+   "answer": "Both beginner and intermediate should also include the classes marked All levels, since those suit everyone."
+  }
+ ]
+}
