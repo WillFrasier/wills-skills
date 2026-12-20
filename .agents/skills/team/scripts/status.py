@@ -28,7 +28,9 @@ the subagent's .meta.json, the served model from its transcript), its tokens
 and cost, spawns with no roster row, whether the lead read proactive's SKILL.md
 in full this turn, questions logged to the user, and, when roster.md has a
 `forced: <seats file>` line, the file's seats and any it is missing, and the
-counts from expectations/task-<n>.md (build, ask, skip; met, unmet, unchecked).
+counts from expectations/task-<n>.md (build, ask, skip; met, unmet, unchecked),
+the arm file's disabled playbooks and personas (roster.md `arm:` line), and the
+playbook the shape question routed to when a simpler one ran instead.
 One entry per job; a rerun replaces that job's entry. Each seat records its base
 tier, signal ids, the tier scripts/tier.py computes from them, whether the row's
 model and effort match it (`tier_ok`), and `choice_source` (signals, forced, or
@@ -123,6 +125,21 @@ def export_seats(folder):
         why = f"{s['base']} {' '.join(s['signals'])}".strip() if s["base"] else ""
         out.append(f"| {s['label']} | {s['persona']} | {s['agent_type']} | {s['model']} | {s['effort']} | {why} |")
     return "\n".join(out) + "\n"
+
+
+def read_arm(root, path):
+    """An `--arm` file named by roster.md's `arm:` line: {"file", "disable_playbooks", "disable_personas"}."""
+    if not path:
+        return None
+    f = Path(path) if Path(path).is_absolute() else root / path
+    out = {"file": path, "disable_playbooks": [], "disable_personas": []}
+    if not f.exists():
+        return out | {"error": f"{f} not found"}
+    for line in f.read_text().splitlines():
+        m = re.match(r"^\s*disable-(playbooks|personas):\s*(.*)$", line)
+        if m:
+            out[f"disable_{m.group(1)}"] += [x.strip("` ") for x in re.split(r"[,\s]+", m.group(2)) if x.strip("` ")]
+    return out
 
 
 def roster_fields(folder):
@@ -464,8 +481,10 @@ def plan_choice(window):
     """The playbook, shape question and size the lead chose, from the job's `plan` line note
     (SKILL.md D1: `<task> · playbook <name> · Q<n> · size <S|M|L>`). Missing parts are None."""
     note = next((e["note"] for e in window if e.get("event") == "plan"), "")
-    pb, q, size = (re.search(r, note) for r in (r"playbook\s+([\w-]+)", r"\bQ(\d+|forced)\b", r"size\s+([SML]|forced)\b"))
-    return {"playbook": pb and pb.group(1), "question": q and q.group(1), "size": size and size.group(1)}
+    pb, q, size, routed = (re.search(r, note) for r in (r"playbook\s+([\w-]+)", r"\bQ(\d+|forced)\b",
+                                                         r"size\s+([SML]|forced)\b", r"routed\s+([\w-]+)"))
+    return {"playbook": pb and pb.group(1), "question": q and q.group(1), "size": size and size.group(1),
+            "routed": routed and routed.group(1)}
 
 
 def write_manifest(folder, job, window, now):
@@ -524,6 +543,9 @@ def write_manifest(folder, job, window, now):
         "forced": bool(fields.get("forced")), "seats_file": fields.get("forced") or None,
         "playbook": fields.get("playbook") or plan.get("playbook") or None, "shape_question": plan.get("question"),
         "size": plan.get("size"), "autonomy": fields.get("autonomy") or None,
+        # The shape question's playbook, when an arm or the index turned it off and a simpler one ran.
+        "routed_playbook": plan.get("routed") or plan.get("playbook"),
+        "arm": read_arm(root, fields.get("arm")),
         "proactive_read": proactive_read(lead_paths, since),
         "questions_to_user": logged_questions(folder, window),
         "questions_source": "log.md lines '<seat> -> user' in the job window that ask",

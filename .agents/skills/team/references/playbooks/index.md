@@ -22,6 +22,24 @@ A run may chain playbooks, for example Investigation to find the cause and then 
 
 Playbooks share reusable phases, **Define** (scope an underspecified ask into checkable asks and expectations) and **Sign-off** (a fresh PM confirms each one is done where the user will look). They live in [`patterns.md`](patterns.md); read it when the chosen playbook names one.
 
+## Enabled playbooks
+
+After a question matches, look its playbook up here. When the playbook is off, here or in the run's arm file (SKILL.md, `--arm`), run its **simpler** playbook instead, and follow that one's row the same way until you reach one that is on. The plan line then reads `playbook <ran> · routed <matched>`. Question 0's release-risk run always goes ahead: `enabled` never turns it off. Every playbook is on unless an arm file turns it off. The column exists so an experiment can drop one with no edits.
+
+| Playbook | Enabled | Simpler |
+|---|---|---|
+| solo | yes | – |
+| builder-critic | yes | solo |
+| scoped-build | yes | solo |
+| feature-squad | yes | scoped-build |
+| sweep | yes | solo |
+| investigation | yes | solo |
+| audit | yes | solo |
+| research | yes | solo |
+| decision | yes | research |
+| proposal | yes | research |
+| design-exploration | yes | solo |
+
 ## Type modifiers
 
 Apply these on top of any playbook. Each one adds seats and their links, as defined in the persona files.

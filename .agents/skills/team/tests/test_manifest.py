@@ -281,4 +281,25 @@ with tempfile.TemporaryDirectory() as t:
     check(all(s["base"] is None and s["tier"] is None and s["choice_source"] == "unrecorded" for s in job["seats"]),
           "10-cell rows: no tier, choice_source unrecorded")
 
+# An arm file: its disabled playbooks and personas, and the routed playbook from the plan line, are recorded.
+with tempfile.TemporaryDirectory() as t:
+    m, _, team, env = build(Path(t), FULL_READ, ALL_SPAWNS)
+    repo = team.parent.parent
+    (repo / ".claude" / "arms" / "no-pm.md").write_text("disable-playbooks: scoped-build\ndisable-personas: pm, `qa`\n")
+    roster = team / "roster.md"
+    roster.write_text("\n".join(l for l in roster.read_text().splitlines() if not l.startswith(("forced:", "playbook:")))
+                      .replace("autonomy: high (config)", "autonomy: high (config)\narm: .claude/arms/no-pm.md") + "\n")
+    log = team / "log.md"
+    log.write_text(log.read_text().replace("playbook scoped-build · Q6", "playbook solo · routed scoped-build · Q6"))
+    subprocess.run([sys.executable, str(SCRIPT), str(team), "--manifest"], capture_output=True, env=env, check=True)
+    job = json.loads((team / "manifest.json").read_text())["jobs"]["TASK 1"]
+    check(job["playbook"] == "solo" and job["routed_playbook"] == "scoped-build", f"ran vs routed: {job['playbook']}, {job['routed_playbook']}")
+    check(job["arm"] == {"file": ".claude/arms/no-pm.md", "disable_playbooks": ["scoped-build"], "disable_personas": ["pm", "qa"]},
+          f"arm recorded: {job['arm']}")
+    log.write_text(log.read_text().replace("playbook solo · routed scoped-build", "playbook scoped-build"))
+    roster.write_text(roster.read_text().replace("arm: .claude/arms/no-pm.md\n", ""))
+    subprocess.run([sys.executable, str(SCRIPT), str(team), "--manifest"], capture_output=True, env=env, check=True)
+    job = json.loads((team / "manifest.json").read_text())["jobs"]["TASK 1"]
+    check(job["arm"] is None and job["routed_playbook"] == "scoped-build", "no arm: arm None, routed = ran")
+
 print("ok")

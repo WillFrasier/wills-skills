@@ -68,6 +68,7 @@ Proactive's stop conditions stop the run under every flag and every autonomy lev
 | `--autonomy low\|med\|high` on assemble or `<task>` | Set how much the team decides without the user (see Autonomy and stops). |
 | `--playbook <name>` on `<task>` or `do` | Use that playbook and skip Choosing a shape, for experiments that test one playbook. Seats, size and models still come from its tables. |
 | `--seats <file>` on `<task>` or `do`, optionally with `--playbook <name>` | **Forced seats**: run exactly the seats in the file (A2, Forced seats). For experiments that compare models on a fixed team. |
+| `--arm <file>` on `<task>` or `do` | **Experiment arm**: the file's `disable-playbooks: <names>` and `disable-personas: <names>` lines turn those off for this run, on top of the indexes' Enabled columns, so their fallbacks run instead. Everything else is chosen as usual. Add `arm: <file>` under `autonomy:` in `roster.md`. |
 | `--worktree` on assemble or `<task>` | Code seats work in standing worktrees instead of your checkout (see the playbooks index, Where seats work). |
 | `/team ask <question>`, or "ask the team …" | **Ask**: route the question to the seats, relay their answers. |
 | `/team do <task>`, or any task while a team is live | **Dispatch** the task to the live team. |
@@ -175,7 +176,7 @@ Done when the team folder and the seat specs exist, plus the worktrees in worktr
 
 ### D1. Route
 
-Pick the playbook for this task: release risk first (A2), then the index's "Choosing a shape", which you run for every task, and read the playbook's file if you haven't this session; it may differ from the one the team was assembled under. Add the task's section and acceptance criteria to `brief.md` (or, when the playbook runs Define, leave the criteria to it). If it needs a seat the team lacks, or a higher tier, that seat gets a gate row. Otherwise print the build gate. The first task of `/team <task>` skips it, since the team gate covered it. Log the task's `plan` line (job `TASK <n>`, note: the task in a few words, then `· playbook <name> · Q<n> · size <S|M|L>`, the shape question that matched, `forced` for Q under `--seats` or `--playbook`); it starts the task's clock in `/team status`, and the manifest records the playbook, question and size from it.
+Pick the playbook for this task: release risk first (A2), then the index's "Choosing a shape", which you run for every task, and read the playbook's file if you haven't this session; it may differ from the one the team was assembled under. Add the task's section and acceptance criteria to `brief.md` (or, when the playbook runs Define, leave the criteria to it). If it needs a seat the team lacks, or a higher tier, that seat gets a gate row. Otherwise print the build gate. The first task of `/team <task>` skips it, since the team gate covered it. Log the task's `plan` line (job `TASK <n>`, note: the task in a few words, then `· playbook <name> · Q<n> · size <S|M|L>`, plus `· routed <name>` when the matched playbook was off and a simpler one ran (playbooks index, Enabled playbooks), the shape question that matched, `forced` for Q under `--seats` or `--playbook`); it starts the task's clock in `/team status`, and the manifest records the playbook, question and size from it.
 
 Map the code as A1 does: one source file yourself at most, a scout for more.
 
