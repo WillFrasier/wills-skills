@@ -1,5 +1,61 @@
 # Changelog
 
+## 2.3.0
+
+Back to the original design: the skill reads the request and picks the playbook and the models. What a kind of task needs lives in the playbooks and personas, not in SKILL.md.
+- **New shape question 6, "underspecified"**: the ask adds or changes something people see or call, gives no acceptance criteria, and asks for a new entity, flow or feature. It routes to the new **Scoped build** playbook. Before this, vague single-feature asks fell through to Solo. An underspecified ask is at least size M.
+- **New `playbooks/patterns.md`** with two reusable phases:
+  - **Define**: a pm writes the user's asks word for word plus up to 10 unstated expectations, each decided `build`, `ask` or `skip`.
+  - **Sign-off**: a freshly spawned pm checks every `build` row itself, on the branch the user will review.
+  Scoped build runs both. Feature squad's pm and an optional builder-critic pm run Sign-off. The pm persona carries both duties.
+- **Two new model signals**: running Define or Sign-off on an underspecified ask moves the pm up a tier. A frozen Define plan with checkable rows moves a builder down.
+- **Question 6 is a test, not a list**: would building it mean writing acceptance criteria the user didn't give? An easy build is not a known result. Solo is never for an underspecified ask, and size never overrides the playbook.
+- **The playbook owns acceptance**: when it runs Define, the lead's brief holds no acceptance criteria. Every seat in the playbook's table at the chosen size is seated, even one the lead thinks it could do itself. Scoped build's pm is never dropped.
+- **Done lines check the bookkeeping**: Route needs the `plan` log line, Run needs a `start` and a `done` line per spawn, and the report needs its **Signed off** and **Team** lines.
+- **Removed from core**: Expectations first, the expectations check, and "Built without asking" (2.2.0–2.2.1). Their checklist matched one test task's hidden checks. The D2 branch rule is now one line.
+- **Solo**: the `dev` seat builds. The lead writes no feature code at any size.
+- **`--playbook <name>` works without `--seats`.** `--seats` is now for model comparisons on a fixed team.
+- **Manifest** records the playbook, shape question and size from the `plan` line. Expectations files count `A` (ask) rows. Each seat lists every agent spawned for it, so a fresh Sign-off pm shows up as a second spawn. A label at the end of a sentence ("Your name: dev.") no longer keeps the full stop.
+
+## 2.2.1
+
+Fixes from the first forced-team smoke run (book-reviews, `TH1`):
+- **`skip` is no longer a way out.** It means the user wouldn't want the item, not that the brief was silent. An item you're unsure of is `ask`, not `skip`. In the smoke run, "verified buyers only" and "moderation" were skipped, and both came back as complaints.
+- **The check is the seat's own.** The lead never fills a `check` cell, and a reviewer's pass is not evidence. In the smoke run the lead stamped all 8 rows "reviewer verified".
+- **Follow-ups keep every forced seat**, including the expectations seat. The smoke run dropped it after task 1.
+- **A follow-up fix goes on the branch the user is reviewing** (D2). The smoke run put a date fix on a new branch, and the user repeated the complaint twice.
+- `status.py --manifest`: a seat with a blank roster id takes its matched spawn, so seats no longer show as unspawned. `--job "TASK <n>"` picks a job. Unreadable transcripts now print "unchecked", where they used to print zeros. Decisions written as `skip: reason` now count.
+
+## 2.2.0
+
+- **Expectations first** (D3) and **expectations check** (D4). Before any builder starts on a user-facing code task, one seat lists up to 10 things the user would expect but didn't say, in `expectations/task-<n>.md`. Each is marked `build`, `ask` or `skip` using proactive's buckets, and `build` rows become acceptance criteria. After the build, a fresh seat marks each `build` row met or unmet with evidence. The report lists them on one line under **Built without asking**.
+- `status.py --manifest` records the expectation counts.
+- Why: in the book-reviews eval, `/proactive` named "only buyers can review" in 8 of 8 runs and built it in 0. It reported the gap instead of closing it, and cost the user about 2 more minutes of reading than solo.
+
+## 2.1.0
+
+- Forced seats: `--seats <file>` (optionally `--playbook <name>`) fixes the
+  team. The file is an optional `playbook:` line and a table under
+  `| label | persona | agent type | model | effort | purpose |`. The lead
+  skips sizing, type modifiers, release-risk seats, the scout and the
+  "choose the smaller team" nudge, runs every listed seat on every task, and
+  writes `forced: <file>` into `roster.md`. In the team-vs-solo eval the lead
+  sized every task S and ran 0 or 1 seats, so the team was never tested.
+- `status.py --manifest` writes `.team/<slug>/manifest.json` per job: each
+  seat with what actually spawned (agent type, model, effort from the
+  subagent's metadata, served model from its transcript), per-seat tokens and
+  cost, spawns with no roster row, whether the lead read proactive's
+  `SKILL.md` in full, questions logged to the user, and, when forced, the
+  seats the file lists but nothing ran. D5 runs it with every status view.
+
+## 2.0.1
+
+- The lead reads proactive's `SKILL.md` in full as the first action of every
+  `/team` turn, at every size and in every playbook, Solo included. Before,
+  the rule applied only "while a team is live", and in the team-vs-solo eval
+  only 1 of 8 `/team --go` runs read it, and that one only in part. Every gate,
+  the one-line build gate included, now shows `autonomy: <level> (<source>)`.
+
 ## 2.0.0
 
 - Removed the `--advisor` flag and the advisor rung of the answer ladder:

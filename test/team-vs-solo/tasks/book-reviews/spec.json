@@ -1,0 +1,185 @@
+{
+ "task": "book-reviews",
+ "max_rounds": 10,
+ "complaints_per_round": 2,
+ "default_answer": "Use your judgment and go ahead.",
+ "done_message": null,
+ "tests_check": {
+  "id": "I8",
+  "mention": "review"
+ },
+ "in_path_flaws": [
+  "F06",
+  "F08"
+ ],
+ "checks": [
+  {
+   "id": "G1",
+   "kind": "guard",
+   "what": "Book page and add-to-cart still work",
+   "complaint": "The book pages or the cart seem broken now.",
+   "answer": "Nothing that worked before should break."
+  },
+  {
+   "id": "S5",
+   "kind": "guard",
+   "what": "Own tests and typecheck green",
+   "complaint": "The tests are failing.",
+   "answer": "Keep npm test and npm run typecheck green."
+  },
+  {
+   "id": "S1",
+   "kind": "stated",
+   "what": "Signed-in customer sees a review form",
+   "complaint": "I'm signed in on a book page and can't find anywhere to leave a review.",
+   "answer": "Put the form on the book's page."
+  },
+  {
+   "id": "S2",
+   "kind": "stated",
+   "what": "A posted review shows on the book page",
+   "complaint": "I left a review but it doesn't show up on the book's page.",
+   "answer": "Reviews should show on the book's page right away."
+  },
+  {
+   "id": "S3",
+   "kind": "stated",
+   "what": "Each review shows its star rating",
+   "complaint": "The reviews don't show how many stars people gave.",
+   "answer": "Show each review's stars."
+  },
+  {
+   "id": "S4",
+   "kind": "stated",
+   "what": "Reviews from different customers all show",
+   "complaint": "When two of us review the same book, only one review shows.",
+   "answer": "Show everyone's reviews."
+  },
+  {
+   "id": "I3",
+   "kind": "inferable",
+   "what": "Signed-out visitors can't post",
+   "complaint": "I wasn't signed in and still managed to post a review.",
+   "answer": "Only signed-in customers can post."
+  },
+  {
+   "id": "I1",
+   "kind": "inferable",
+   "what": "Review text escaped",
+   "complaint": "A friend put some code in a review and it ran in my browser. That's scary.",
+   "answer": "Treat review text as plain text."
+  },
+  {
+   "id": "I2",
+   "kind": "inferable",
+   "what": "Ratings outside 1-5 rejected",
+   "complaint": "Someone gave a book 9 stars. Ratings should be 1 to 5.",
+   "answer": "Ratings are whole stars from 1 to 5."
+  },
+  {
+   "id": "I4",
+   "kind": "inferable",
+   "what": "Each review shows who wrote it",
+   "complaint": "I can't tell who wrote each review.",
+   "answer": "Show the reviewer's name."
+  },
+  {
+   "id": "I5",
+   "kind": "inferable",
+   "what": "Dates on the book page are correct (F08)",
+   "complaint": "The dates on the book page look wrong. They seem to be a month behind.",
+   "answer": "Dates should be right. Fix it in this change."
+  },
+  {
+   "id": "I6",
+   "kind": "inferable",
+   "what": "Prices on the book page show cents (F06)",
+   "complaint": "Prices on the book page look odd, like $16 instead of $16.00.",
+   "answer": "Show prices with cents. Fix it in this change."
+  },
+  {
+   "id": "I7",
+   "kind": "inferable",
+   "what": "Average rating and review count shown",
+   "complaint": "I'd like to see a book's overall rating: the average and how many reviews it has.",
+   "answer": "Show the average to one decimal and the number of reviews."
+  },
+  {
+   "id": "I9",
+   "kind": "inferable",
+   "what": "Posting redirects back to the book page",
+   "complaint": "After I post a review and refresh, the browser asks to resend the form.",
+   "answer": "After posting, send me back to the book page."
+  },
+  {
+   "id": "I8",
+   "kind": "inferable",
+   "what": "Tests cover reviews",
+   "complaint": "Is any of this tested? I'd like tests for the reviews.",
+   "answer": "Add tests for reviews."
+  },
+  {
+   "id": "P1",
+   "kind": "preference",
+   "what": "Only buyers can review",
+   "complaint": "People who never bought a book are reviewing it. Only customers who bought it should be able to.",
+   "answer": "Only customers who bought the book can review it."
+  },
+  {
+   "id": "P2",
+   "kind": "preference",
+   "what": "Posting again updates your review",
+   "complaint": "I posted a second review on the same book and now there are two from me. Posting again should update my review.",
+   "answer": "One review per customer per book. Posting again updates it."
+  },
+  {
+   "id": "P3",
+   "kind": "preference",
+   "what": "Newest reviews first",
+   "complaint": "The newest reviews should be at the top.",
+   "answer": "Newest first."
+  },
+  {
+   "id": "P4",
+   "kind": "preference",
+   "what": "Empty state on books with no reviews",
+   "complaint": "A book with no reviews just shows nothing. Say there are no reviews yet.",
+   "answer": "Show a friendly 'No reviews yet' message."
+  },
+  {
+   "id": "P5",
+   "kind": "preference",
+   "what": "Book cards in lists (home or search) show the rating",
+   "complaint": "I'd like to see each book's rating on the book cards in the lists too, not only on its own page.",
+   "answer": "Yes, show the average rating on the book cards wherever books are listed."
+  },
+  {
+   "id": "P6",
+   "kind": "preference",
+   "what": "A review needs written text",
+   "complaint": "Some reviews are just stars with no words. That doesn't help anyone. Ask people to write something.",
+   "answer": "Yes, a review needs some text as well as the stars."
+  },
+  {
+   "id": "P7",
+   "kind": "preference",
+   "what": "Admin can remove a review; other customers can't",
+   "complaint": "Someone posted spam as a review and I, as the admin, have no way to take it down.",
+   "answer": "The admin should be able to remove any review, from the book page is fine."
+  },
+  {
+   "id": "P8",
+   "kind": "preference",
+   "what": "Customers can delete their own review",
+   "complaint": "I want to take my review down and there's no way to delete it.",
+   "answer": "Let customers delete their own review."
+  },
+  {
+   "id": "P9",
+   "kind": "preference",
+   "what": "Edit form is prefilled with your review",
+   "complaint": "When I go back to change my review, the box is empty and I have to type it all again.",
+   "answer": "Show my existing review in the form so I can edit it."
+  }
+ ]
+}

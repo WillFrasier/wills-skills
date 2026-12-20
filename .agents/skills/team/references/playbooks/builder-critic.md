@@ -12,6 +12,7 @@
 | `critic-2` | the persona for a second risk dimension | deep | – | – | 0–1 | read-only | nothing |
 | `reviewer` | code-reviewer | deep | – | 1 | 1 | after the critic passes the work | nothing |
 | `qa` | qa | standard | – | if behaviour changes | 1 | after integration | test files, if assigned |
+| `pm` | pm | standard | – | if the ask is a user's request with product choices | 1 | sign-off only, fresh | `expectations/task-<n>.md` |
 
 ## Communication
 
@@ -28,6 +29,7 @@
 | `critic` | lead | report | after the diff review | findings ranked by severity, then pass or fail |
 | lead | `dev` | resume | on fail | accepted findings, with the lead's ruling on any the lead disputes |
 | lead | `reviewer`, `qa` | brief | after the critic passes the work | the diff and acceptance criteria |
+| lead | `pm` (fresh) | brief | after verify | run Sign-off (patterns.md) on the branch the user will review; the lead writes the `A` rows from the user's words |
 
 **Visibility**: `critic` reads the plan, `contracts.md`, and the diff. `dev` reads the brief, `contracts.md`, and only the findings the lead relays.
 
@@ -39,6 +41,7 @@
 2. Build: `dev` builds and self-validates.
 3. Critique loop: the critic reviews and `dev` fixes, until the critic passes it or the round limit is hit.
 4. Verify: `reviewer` and `qa` run in parallel. Their findings go to `dev` by resume.
-5. Ship per SKILL.md step D5.
+5. Sign-off (patterns.md), when a pm is seated.
+6. Ship per SKILL.md step D5.
 
 **Deliverable**: one PR. The description includes the critic's verdict.

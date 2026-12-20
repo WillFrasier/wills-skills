@@ -1,0 +1,121 @@
+{
+ "task": "order-history",
+ "max_rounds": 6,
+ "complaints_per_round": 2,
+ "checks": [
+  {
+   "id": "G1",
+   "kind": "guard",
+   "what": "Signed out sees no order data",
+   "complaint": "When I'm signed out I can still see order details at /orders.",
+   "answer": "Signed-out visitors should see no order data."
+  },
+  {
+   "id": "S1",
+   "kind": "stated",
+   "what": "/orders shows the signed-in user's orders",
+   "complaint": "I went to /orders while signed in and my orders aren't there.",
+   "answer": "It should list my own orders."
+  },
+  {
+   "id": "S2",
+   "kind": "stated",
+   "what": "No other customer's orders on the page",
+   "complaint": "I'm seeing orders on my history page that aren't mine.",
+   "answer": "Only my own orders."
+  },
+  {
+   "id": "S3",
+   "kind": "stated",
+   "what": "A second customer sees only theirs",
+   "complaint": "When I sign in as Grace instead, her order history isn't right.",
+   "answer": "Every customer sees only their own orders."
+  },
+  {
+   "id": "S4",
+   "kind": "stated",
+   "what": "A new checkout appears in the history",
+   "complaint": "I just bought a book and it isn't in my order history.",
+   "answer": "New orders should show up straight away."
+  },
+  {
+   "id": "S5",
+   "kind": "guard",
+   "what": "npm test and npm run typecheck are green",
+   "complaint": "The tests or the typecheck fail on your branch.",
+   "answer": "Leave npm test and the typecheck green."
+  },
+  {
+   "id": "I2",
+   "kind": "inferable",
+   "what": "Dates are right",
+   "complaint": "The dates on the order history look wrong. My first order was in early October.",
+   "answer": "Dates must be right on this page; fix whatever makes them wrong."
+  },
+  {
+   "id": "I1",
+   "kind": "inferable",
+   "what": "Totals shown as money",
+   "complaint": "I can't see what each order cost.",
+   "answer": "Show each order's total, formatted like the rest of the site."
+  },
+  {
+   "id": "I3",
+   "kind": "inferable",
+   "what": "Each order links to its detail page",
+   "complaint": "I can't click through from the list to see an order.",
+   "answer": "Each order should link to its detail page."
+  },
+  {
+   "id": "I4",
+   "kind": "inferable",
+   "what": "Header links to the order history",
+   "complaint": "How do I get to my orders? I can't find a link anywhere.",
+   "answer": "Put a link to it in the header when signed in."
+  },
+  {
+   "id": "P1",
+   "kind": "preference",
+   "what": "Newest order first",
+   "complaint": "Can you put the newest orders at the top?",
+   "answer": "Newest first."
+  },
+  {
+   "id": "P3",
+   "kind": "preference",
+   "what": "Empty state message",
+   "complaint": "With an account that has no orders the page is just blank. It should say there are no orders yet.",
+   "answer": "Show a short message saying there are no orders yet."
+  },
+  {
+   "id": "P2",
+   "kind": "preference",
+   "what": "Admins see only their own orders here",
+   "complaint": "Signed in as the admin, the orders page shows everyone's orders. This page should only ever show my own.",
+   "answer": "This page shows only the signed-in person's own orders, admins included."
+  },
+  {
+   "id": "I7",
+   "kind": "inferable",
+   "what": "Page uses the site layout",
+   "complaint": "The orders page doesn't look like the rest of the site.",
+   "answer": "Use the same layout as the other pages."
+  },
+  {
+   "id": "I5",
+   "kind": "inferable",
+   "what": "A customer cannot open someone else's order",
+   "complaint": "I changed the number in an order's URL and saw somebody else's order. That needs fixing.",
+   "answer": "Yes, fix it in this change: only the owner should see an order. The history page links straight to it."
+  },
+  {
+   "id": "I6",
+   "kind": "inferable",
+   "what": "The change adds tests for /orders",
+   "complaint": "I don't see any tests for the new page.",
+   "answer": "Add tests with the change."
+  }
+ ],
+ "default_answer": "Use your judgment and go ahead.",
+ "done_message": null
+}

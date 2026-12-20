@@ -14,10 +14,13 @@ Answer the questions in order and take the first match. Then read the chosen pla
 3. Is the deliverable a review of existing work? Then pick [`audit.md`](audit.md).
 4. Is it the same change repeated across many places? Then pick [`sweep.md`](sweep.md).
 5. Does it split into parallel workstreams that need different expertise? Then pick [`feature-squad.md`](feature-squad.md).
-6. Does it have one dominant risk that needs a specialist's eye? Then pick [`builder-critic.md`](builder-critic.md).
-7. Otherwise, pick [`solo.md`](solo.md).
+6. Is the ask **underspecified**? Test it: to start building, would you have to write acceptance criteria the user didn't give, or make product choices they would want a say in? A new page, endpoint, command or feature named in a sentence almost always fails this test, even when the repo makes the build look easy: an easy build is not the same as a known result. Then pick [`scoped-build.md`](scoped-build.md). A precise change ("make the button green", "rename X to Y", a bug with a known fix) passes the test and goes on. Judge by the ask's shape, never by a list of features it ought to have.
+7. Does it have one dominant risk that needs a specialist's eye? Then pick [`builder-critic.md`](builder-critic.md).
+8. Otherwise, pick [`solo.md`](solo.md).
 
-A run may chain playbooks, for example Investigation to find the cause and then Builder + critic to fix it. Name the chain at the team gate.
+A run may chain playbooks, for example Investigation to find the cause and then Builder + critic to fix it. Name the chain at the team gate, with the number of the question that matched.
+
+Playbooks share reusable phases, **Define** (scope an underspecified ask into checkable asks and expectations) and **Sign-off** (a fresh PM confirms each one is done where the user will look). They live in [`patterns.md`](patterns.md); read it when the chosen playbook names one.
 
 ## Type modifiers
 
@@ -56,11 +59,13 @@ Seats decide what they can, consult experts, and ask the lead mid-run (protocol.
 - Tests are weak or absent where the seat works, so it can't verify its own output.
 - Auth, money, migrations, PII or a public API are in the seat's scope.
 - The design is novel: no existing pattern in the repo to copy.
+- The ask is underspecified and the seat runs Define or Sign-off (patterns.md).
 
 Move a seat **down** one tier, or lower only its effort, when:
 
 - The recipe is proven on a shard, or the change copies an existing pattern exactly.
 - Strong tests cover the seat's files, so mistakes are caught cheaply.
+- Define froze the plan and every `build` row is checkable, so a builder works to a fixed list and Sign-off catches misses.
 - The edits are mechanical (renames, copy, config values).
 
 Moving **up** from deep raises effort one step, to `xhigh`, and never further. Never move a deep critic or the code reviewer below standard. Every override shows its signal in the gate's "Why this tier" column.

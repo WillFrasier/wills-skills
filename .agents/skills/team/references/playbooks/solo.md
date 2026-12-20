@@ -1,6 +1,6 @@
 # Playbook: Solo
 
-**Shape**: The work is sequential, tightly coupled, or small, and each step depends on the one before it.
+**Shape**: The work is sequential, tightly coupled, or small, and each step depends on the one before it. Never for an underspecified ask (index question 6), however small the build looks.
 **Example**: A colour change, a one-function bug fix, or a tangled fix inside one module.
 
 ## Seats

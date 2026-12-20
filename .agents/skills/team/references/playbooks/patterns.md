@@ -1,0 +1,49 @@
+# Patterns
+
+Reusable phases that a playbook names in its Seats and Flow. Read a pattern only when the chosen playbook names it. A pattern adds no seat by itself: the playbook's Seats table says who runs it.
+
+## Define
+
+**Purpose**: Turn an underspecified ask into a plan the team can check itself, before anyone builds.
+
+**Who**: the `pm` seat (pm persona), read-only, briefed with the brief, a map of the affected code, `CLAUDE.md`/`AGENTS.md`, and proactive's user model.
+
+**The pm writes** `.team/<slug>/expectations/task-<n>.md`, with one table under exactly this header:
+
+`| id | item | source | decision | check |`
+
+- **Asks** (`A1`, `A2`, …): each thing the user asked for, in the user's own words, source `user`, decision `build`. When the user sends a follow-up about this task's result, the lead adds it as the next `A` row in the same file, in the user's words.
+- **Expectations** (`E1`, `E2`, …, at most 10): what this user would expect from the result without saying it. Source is `user model`, `repo` (the app already does it this way elsewhere) or `product sense`. Derive them from the user model, the code around the change, and how the product's real users would use the result. Don't use a stock checklist.
+- **Decision**, using proactive's "Predict the user" buckets:
+  - obvious, or predictable and reversible → `build`. Every `build` row is a requirement and goes in the builder's `Acceptance:` line. Writing "to require X, add Y" in a report instead of building X is a miss.
+  - user's bucket → `ask`. The lead batches these under proactive's Asking rules, and the team builds everything that doesn't depend on them.
+  - outside this change → `skip: <reason>`. `skip` means this user would not want it in this change. It never means "the brief didn't say", because the brief's silence is why the list exists. If you're unsure, the decision is `ask`.
+- An expectation about this task's own result is not found work (proactive, "Stay on target"). It belongs in this list.
+
+**The pm also writes**, in its report: the plan in a few lines (the smallest slice that meets every `build` row), what it reuses, and its open questions.
+
+**Then the lead**:
+1. Merges the plan into `brief.md`.
+2. Logs `expectations: <b> build, <a> ask, <s> skip` under Decisions.
+3. Re-sizes the task with what Define found. More areas or real risk means more seats, through a gate row.
+
+**Done when** the file exists, every row has a decision, and the builder's brief carries every `build` row.
+
+## Sign-off
+
+**Purpose**: Before the user sees the result, confirm that what the user asked for, and the `build` expectations, are done where the user will look.
+
+**Who**: the `pm` seat, **spawned fresh**, so it judges the result and not the work it watched. It never writes product code and never signs off its own build.
+
+**Input**: `expectations/task-<n>.md`, the branch the result is handed off on (the one the user is reviewing), and how to run the app and its tests.
+
+**The pm**:
+- **Checks every `build` row itself**, asks first. It runs the tests or the app, or reads the code at that branch. A reviewer's pass, a builder's claim or a commit on another branch is not evidence.
+- **Fills each `check` cell** with `met: <evidence>` (a test name, `file:line`, or what the screen shows) or `unmet: <what is missing>`. Only the sign-off seat fills `check` cells.
+- **Reports** `signed off: <met>/<build rows>` with its unmet list.
+
+**Then the lead**: sends unmet rows to the owning builder, then runs Sign-off again, at most 2 rounds. Rows still unmet after that go under "Needs your eyes" in the report, each in a few words.
+
+**Done when** every `build` row reads `met`, or the unmet ones are reported.
+
+**Report**: after Done, a line headed **Signed off**: `<met>/<n>`, plus each `build` expectation (`E` row) the team built without being asked, as its id and a few words, all on one line.

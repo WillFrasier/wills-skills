@@ -1,0 +1,10 @@
+# Run logs: agent transcripts, local only
+runs/
+*.log
+__pycache__/
+# Private: built from jey.dev / aiserver history, never published
+replay/
+REPLAY-PLAN.md
+VALIDITY-PLAN.md
+results/jeydev-transcripts.md
+results/architect-team-formation.md
