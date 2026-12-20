@@ -43,7 +43,7 @@ An added reviewer seat connects to the lead by brief, report and resume. It read
 
 ## Model and effort
 
-Each seat in a playbook's Seats table has a default **tier**. The tier maps to the `model` and `effort` the lead passes to the Agent tool. This table is the only place the mapping lives; edit it to retune every playbook at once.
+Each seat in a playbook's Seats table has a base **tier**. The tier maps to the `model` and `effort` the lead passes to the Agent tool. This table is the only place the mapping lives; edit it to retune every playbook at once.
 
 | Tier | Model | Effort | Default for |
 |---|---|---|---|
@@ -53,22 +53,19 @@ Each seat in a playbook's Seats table has a default **tier**. The tier maps to t
 
 Seats decide what they can, consult experts, and ask the lead mid-run (protocol.md, Answer ladder). Use `opus`, `fable` or `max` for a seat only when the user asks for them or edits this table.
 
-**Override signals.** Start from the default. Move a seat **up** one tier, or raise only its effort one step, for each signal that applies to its slice:
+**Signals.** Start from the playbook's base tier for the seat. Check every signal below against the seat's own slice, the down signals as carefully as the up ones, and list the ids that apply. Each U moves the seat up one tier and each D moves it down one; they cancel. `scripts/tier.py <base> <ids> --persona <persona>` does the arithmetic and prints the tier, model and effort to use. It reads this section, so this section is the only place the values live.
 
-- The codebase is large or unfamiliar: no AGENTS.md or CLAUDE.md, inconsistent patterns, or the seat must read across many modules.
-- Tests are weak or absent where the seat works, so it can't verify its own output.
-- Auth, money, migrations, PII or a public API are in the seat's scope.
-- The design is novel: no existing pattern in the repo to copy.
-- The ask is underspecified and the seat runs Define or Sign-off (patterns.md).
+- **U1** The codebase is large or unfamiliar: no AGENTS.md or CLAUDE.md, inconsistent patterns, or the seat must read across many modules.
+- **U2** Tests are weak or absent where the seat works, so it can't verify its own output.
+- **U3** Auth, money, migrations, PII or a public API are in the seat's scope.
+- **U4** The design is novel: no existing pattern in the repo to copy.
+- **U5** The ask is underspecified and the seat runs Define or Sign-off (patterns.md).
+- **D1** The recipe is proven on a shard, or the change copies an existing pattern exactly.
+- **D2** Strong tests cover the seat's files, so mistakes are caught cheaply.
+- **D3** Define froze the plan and every `build` row is checkable, so a builder works to a fixed list and Sign-off catches misses.
+- **D4** The edits are mechanical (renames, copy, config values).
 
-Move a seat **down** one tier, or lower only its effort, when:
-
-- The recipe is proven on a shard, or the change copies an existing pattern exactly.
-- Strong tests cover the seat's files, so mistakes are caught cheaply.
-- Define froze the plan and every `build` row is checkable, so a builder works to a fixed list and Sign-off catches misses.
-- The edits are mechanical (renames, copy, config values).
-
-Moving **up** from deep raises effort one step, to `xhigh`, and never further. Never move a deep critic or the code reviewer below standard. Every override shows its signal in the gate's "Why this tier" column.
+**Floors.** `standard` for code-reviewer, security and release-engineer. Past the top tier a seat keeps the top model and raises effort one step per extra U, to `xhigh` at most. The gate's "Why this tier" column shows the base and the ids, for example `standard −D3 → light`, or `playbook default` when none apply.
 
 ## Rules every playbook obeys
 

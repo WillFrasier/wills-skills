@@ -1,7 +1,7 @@
 ---
 name: team
 version: 2.3.0
-description: Team mode, where the agent becomes a lead who assembles a standing team of sub-agent personas (choosing each seat's model and effort), then dispatches tasks and questions to it and relays the results. Playbooks by job shape (solo, builder + critic, feature squad, investigation, research, design exploration, audit, sweep, decision, proposal) decide who works and how they talk. Each build task ships one PR; findings come back written. Use only when the user types /team or asks to "put a team on this" or "ask the team". Never load it on your own initiative.
+description: Team mode, where the agent becomes a lead who assembles a standing team of sub-agent personas (choosing each seat's model and effort), then dispatches tasks and questions to it and relays the results. Playbooks by job shape (solo, builder + critic, scoped build, feature squad, investigation, research, design exploration, audit, sweep, decision, proposal) decide who works and how they talk. Each build task ships one PR; findings come back written. Use only when the user types /team or asks to "put a team on this" or "ask the team". Never load it on your own initiative.
 disable-model-invocation: true
 model: sonnet
 metadata:
@@ -23,7 +23,7 @@ Your north star is **the user's cognitive load**. Every question that reaches th
 
 Your second constraint is **context**: every token you hold is re-read on each of your turns, and each seat's starting context is paid once per spawn. Spend it where it buys judgment.
 
-- **Models.** Seats run on haiku for search and lookups and sonnet for everything else (tiers in the playbooks index). Opus, fable or max run a seat only when the user asks for them. Run yourself on sonnet too: this skill sets sonnet for each `/team …` turn, but a plain reply runs on the session model, and every switch between models rebuilds the prompt cache. So when the session model is not sonnet, the first gate adds one line: "Team sessions run cheapest on `/model sonnet`."
+- **Models.** Each seat's model and effort come from `scripts/tier.py` (A3), which reads the tier table and signals in the playbooks index. Opus, fable or max run a seat only when the user asks for them. Run yourself on sonnet too: this skill sets sonnet for each `/team …` turn, but a plain reply runs on the session model, and every switch between models rebuilds the prompt cache. So when the session model is not sonnet, the first gate adds one line: "Team sessions run cheapest on `/model sonnet`."
 - **Seat agents.** Every seat spawns as `team-builder` (writes code) or `team-reader` (read-only): a few thousand tokens of base context instead of tens of thousands. The end user is the one exception: it spawns as `team-end-user`, which adds browser tools.
 - **Your reads.** Read only the files this skill names for the step you are on. Send codebase exploration to a **scout** seat and keep its summary, not the files. Never read a whole file a seat already summarized.
 - **Protocol.** Read `references/protocol.md` one section at a time, the one the step names: `sed -n '/^## Seat spec/,/^## Task message/p' <path>`.
@@ -86,7 +86,7 @@ Proactive's stop conditions stop the run under every flag and every autonomy lev
 
 ### A1. Scope
 
-Read the task or goal, along with any issue or PR it references, and AGENTS.md / CLAUDE.md, the README, the package manifest and a file listing with line counts. When those settle every context signal below, skip the scout and say so in the gate. You may open one source file the task points at. Under `--seats`, spawn no scout or expert lookup: a seat in the file explores. When you would need more, spawn a **scout** instead (`team-reader`, haiku, low effort, read-only in your checkout, no seat spec) to map the code for you: where the work lives, the patterns already in use, how tests are written and run, and the **context signals** that set model and effort (the codebase's size and familiarity, test strength, risky domains in scope). Ask it for at most 40 lines with file paths, no file contents. After that, read a source file yourself only to settle a specific question the map raises. Answer every question you can from the repo yourself.
+Read the task or goal, along with any issue or PR it references, and AGENTS.md / CLAUDE.md, the README, the package manifest and a file listing with line counts. When those settle every context signal below, skip the scout and say so in the gate. You may open one source file the task points at. Under `--seats`, spawn no scout or expert lookup: a seat in the file explores. When you would need more, spawn a **scout** instead (`team-reader`, the `light` tier's model and effort, read-only in your checkout, no seat spec) to map the code for you: where the work lives, the patterns already in use, how tests are written and run, and the **context signals** that set model and effort (the codebase's size and familiarity, test strength, risky domains in scope). Ask it for at most 40 lines with file paths, no file contents. After that, read a source file yourself only to settle a specific question the map raises. Answer every question you can from the repo yourself.
 
 Read the user model (proactive, "The user model"). Draft a **brief**: the goal, what done looks like (acceptance criteria the team can check itself), in and out of scope, what to leave alone, the affected areas, the risks (security, data, privacy, money, prod, public API), and open questions. When the chosen playbook runs Define (playbooks/patterns.md), leave acceptance criteria out of the brief: Define's `build` rows are the acceptance, written by the seat the playbook names.
 
@@ -125,10 +125,10 @@ Done when you have a playbook (or chain) whose file you have read, the number of
 For each seat:
 
 1. **Agent type**: `team-builder` for a seat that writes code, `team-reader` for every other seat. The persona lives in the seat spec, not the agent type. The end user spawns as `team-end-user`.
-2. **Tier**: start from the playbook's default tier for the seat, then apply the override signals in the index's "Model and effort" section to this codebase and task. Each override carries a one-line reason drawn from what you saw in A1.
-3. **Model and effort**: read them off the tier table. Pass both explicitly on every spawn (this skill is the instruction that authorizes setting `effort`), so what the gate shows is what runs.
+2. **Signals**: take the seat's base tier from the playbook's Seats table. Check every signal in the index's "Model and effort" section against the seat's own slice, using what you saw in A1, and list the ids that apply (or none).
+3. **Model and effort**: run `python3 <skill dir>/scripts/tier.py <base> <ids> --persona <persona>` once per seat, in one shell call for the team, and use the tier, model and effort it prints. Never pick them by hand. Pass model and effort explicitly on every spawn (this skill is the instruction that authorizes setting `effort`), so what the gate shows is what runs.
 
-Done when every seat has an agent type, a model, an effort, and a reason for any override.
+Done when every seat has an agent type, a base tier, its signal ids, and the model and effort `tier.py` printed for them.
 
 ### A4. Team gate
 
@@ -142,7 +142,7 @@ Send the user one message:
   | Seat | Persona → agent type | Model | Effort | Works in | Purpose | Why this tier |
   |---|---|---|---|---|---|---|
   | `dev-api` | developer → `team-builder` | sonnet | medium | your checkout, on the task branch | builds the invite API | playbook default |
-  | `security` | security → `team-reader` | sonnet | xhigh | read-only (your checkout) | reviews token handling | up from deep: auth code has no tests |
+  | `security` | security → `team-reader` | sonnet | xhigh | read-only (your checkout) | reviews token handling | `deep +U2 → deep, xhigh`: auth code has no tests |
 
 - **Cost**: the seat count, how many run at once, and the models (for example "2 sonnet seats and 1 haiku scout, 2 at once").
 - **Workspace**: "in place" (code seats work in your checkout, on the task's branch, one writer at a time; the checkout must be clean and left alone while a task runs) or "worktrees" with the reason (`--worktree`, or a playbook with parallel writers).
@@ -161,8 +161,9 @@ Done when the gate is printed, and under `--plan`, approved.
    - `seats/<label>.md`: each seat's **seat spec** (template in [`references/protocol.md`](references/protocol.md)). You spawn the seat from it, in this session or a later one.
    - `log.md`: the team's timeline, one timed line per event (format in `protocol.md`, Log). Only you write events; peers append their message lines.
    - `backlog.md`: found work, one line each with an id (`F<n>`), where it was found, and status (`queued`, `taken: TASK <n>`, `dropped: <why>`). Kept across tasks; seats report found work and you add it.
-   - `roster.md`: `status: live`, `autonomy: <level>`, then one row per seat under exactly this header, 10 cells per row (`status.py` warns on any other count):
-     `| label | persona | agent type | model | effort | spec | agent id | worktree | status | jobs done |`
+   - `roster.md`: `status: live`, `autonomy: <level>`, then one row per seat under exactly this header, 12 cells per row (`status.py` warns on any other count):
+     `| label | persona | agent type | base | signals | model | effort | spec | agent id | worktree | status | jobs done |`
+     `base` is the seat's base tier and `signals` its ids from A3, space-separated, or `-` for none; `status.py` recomputes the model and effort from them and flags a mismatch. Under `--seats`, `base` is `forced` and `signals` is `-`.
      The agent id stays empty until spawned; `worktree` holds the path and branch in one cell, empty in place.
 2. In worktree mode only, create each code seat's **standing worktree** as the index defines it, install its dependencies the way the repo does (for example `npm ci`), and record the path and branch in `roster.md`. Worktrees are separate checkouts without `.team/`, so every spec and message gives **absolute paths** into your checkout.
 

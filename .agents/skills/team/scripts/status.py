@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Draw a team's seat timeline, wall time and cost from roster.md and log.md.
 
-Usage: status.py <team folder> [--all] [--width N] [--record <task id>] [--manifest]
+Usage: status.py <team folder> [--all] [--width N] [--record <task id>] [--manifest] [--export-seats]
 
 By default the view covers the latest job (the newest TASK or ASK in the log),
 from its first event to its last, or to now while a seat is still working.
@@ -29,7 +29,14 @@ and cost, spawns with no roster row, whether the lead read proactive's SKILL.md
 in full this turn, questions logged to the user, and, when roster.md has a
 `forced: <seats file>` line, the file's seats and any it is missing, and the
 counts from expectations/task-<n>.md (build, ask, skip; met, unmet, unchecked).
-One entry per job; a rerun replaces that job's entry.
+One entry per job; a rerun replaces that job's entry. Each seat records its base
+tier, signal ids, the tier scripts/tier.py computes from them, whether the row's
+model and effort match it (`tier_ok`), and `choice_source` (signals, forced, or
+unrecorded for rows without a base tier).
+
+--export-seats prints roster.md as a seats file for `--seats` (playbook line plus
+| label | persona | agent type | model | effort | purpose |), so the team the skill
+chose can be rerun as a fixed arm.
 """
 import json
 import re
@@ -57,16 +64,65 @@ def parse_time(s):
     return datetime.fromisoformat(s.strip().replace("Z", "+00:00"))
 
 
+ROSTER_COLS = ["label", "persona", "agent type", "base", "signals", "model", "effort", "spec", "agent id",
+               "worktree", "status", "jobs done"]
+LEGACY_COLS = [c for c in ROSTER_COLS if c not in ("base", "signals")]  # 10-cell rows from rosters written before 2.3.0
+
+
 def read_roster(folder):
+    """Seats from roster.md. Each seat carries base tier and signals when the row has them, and
+    `tier_check`: what scripts/tier.py computes from them, and whether the row's model and effort match."""
     seats = []
     for line in (folder / "roster.md").read_text().splitlines():
-        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        cells = [c.strip().strip("`") for c in line.strip().strip("|").split("|")]
         if len(cells) >= 9 and cells[0] not in ("label", "seat", "") and not set(cells[0]) <= set("-: "):
-            if len(cells) != 10:
-                print(f"warning: roster row '{cells[0]}' has {len(cells)} cells, expected 10", file=sys.stderr)
-            seats.append({"label": cells[0], "persona": cells[1], "agent_type": cells[2], "model": cells[3],
-                          "effort": cells[4], "agent_id": cells[6], "status": cells[8]})
+            cols = ROSTER_COLS if len(cells) == len(ROSTER_COLS) else LEGACY_COLS
+            if len(cells) not in (len(ROSTER_COLS), len(LEGACY_COLS)):
+                print(f"warning: roster row '{cells[0]}' has {len(cells)} cells, expected {len(ROSTER_COLS)}",
+                      file=sys.stderr)
+            row = dict(zip(cols, cells))
+            seat = {"label": row["label"], "persona": row["persona"], "agent_type": row["agent type"],
+                    "model": row.get("model", ""), "effort": row.get("effort", ""),
+                    "agent_id": row.get("agent id", ""), "status": row.get("status", ""),
+                    "base": row.get("base") or None,
+                    "signals": [x for x in (row.get("signals") or "").replace(",", " ").split() if x != "-"]}
+            seat["tier_check"] = tier_check(seat)
+            if seat["tier_check"] and seat["tier_check"].get("ok") is False:
+                print(f"warning: roster row '{seat['label']}': {seat['tier_check']['note']}", file=sys.stderr)
+            seats.append(seat)
     return seats
+
+
+def tier_check(seat):
+    """Recompute a seat's tier with scripts/tier.py. None when the row has no base tier (old rows) or
+    the seat is forced (`base` is `forced`: the seats file chose the model, not the signals)."""
+    if not seat["base"] or seat["base"] == "forced":
+        return None
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import tier
+    try:
+        r = tier.compute(seat["base"], seat["signals"], seat["persona"])
+    except ValueError as e:
+        return {"ok": False, "note": str(e)}
+    ok = (r["model"], r["effort"]) == (seat["model"], seat["effort"])
+    return {"ok": ok, "tier": r["tier"], "model": r["model"], "effort": r["effort"],
+            "note": "" if ok else f"tier.py gives {r['model']}/{r['effort']} for {seat['base']} "
+                                  f"{' '.join(seat['signals']) or '(no signals)'}, row has {seat['model']}/{seat['effort']}"}
+
+
+def export_seats(folder):
+    """roster.md as a forced-mode seats file (see parse_seats)."""
+    fields = roster_fields(folder)
+    out = []
+    if fields.get("playbook"):
+        out.append(f"playbook: {fields['playbook']}")
+    if fields.get("autonomy"):
+        out.append(f"autonomy: {fields['autonomy']}")
+    out += ["", "| label | persona | agent type | model | effort | purpose |", "|---|---|---|---|---|---|"]
+    for s in read_roster(folder):
+        why = f"{s['base']} {' '.join(s['signals'])}".strip() if s["base"] else ""
+        out.append(f"| {s['label']} | {s['persona']} | {s['agent_type']} | {s['model']} | {s['effort']} | {why} |")
+    return "\n".join(out) + "\n"
 
 
 def roster_fields(folder):
@@ -437,8 +493,12 @@ def write_manifest(folder, job, window, now):
     rows = []
     for s in seats:
         sp = by_id.get(s["agent_id"]) if s["agent_id"] else paired.get(s["label"])
-        rows.append({k: s[k] for k in ("label", "persona", "agent_type", "model", "effort", "agent_id")}
-                    | {"spawned": sp is not None,
+        tc = s["tier_check"]
+        rows.append({k: s[k] for k in ("label", "persona", "agent_type", "model", "effort", "agent_id", "base", "signals")}
+                    | {"tier": tc.get("tier") if tc else None, "tier_ok": tc.get("ok") if tc else None,
+                       "choice_source": "forced" if fields.get("forced") or s["base"] == "forced"
+                       else ("signals" if s["base"] else "unrecorded"),
+                       "spawned": sp is not None,
                        "actual": {k: sp[k] for k in ("agent_type", "model", "effort", "served_model")} if sp else None,
                        "cost_usd": round(by_agent.get(sp["agent_id"], 0), 4) if sp else 0,
                        "tokens": tokens.get(sp["agent_id"]) if sp else None,
@@ -533,6 +593,12 @@ def main():
         i = args.index("--job")
         only_job = args[i + 1]
         del args[i:i + 2]
+    if "--export-seats" in args:
+        args.remove("--export-seats")
+        if not args:
+            sys.exit(__doc__)
+        print(export_seats(Path(args[0]).resolve()), end="")
+        return
     record = None
     if "--record" in args:
         i = args.index("--record")

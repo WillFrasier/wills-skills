@@ -11,6 +11,7 @@ Reads only the run log (team folder, manifest, meta, transcripts). Checks, for T
   P5 checked:  every build row's check cell starts met: or unmet:
   P6 report:   the final reply has a "Signed off" line
   P7 hands-off: the lead made no Edit/Write outside .team/
+  P8 models:   the lead ran tier.py, every manifest seat has a base tier, tier_ok true, and spawned on its roster model
 """
 import glob, json, os, re, sys
 
@@ -83,6 +84,21 @@ for f in glob.glob(f"{run}/transcripts/lead-*.jsonl"):
             if b.get("type") == "tool_use" and b["name"] in ("Edit", "Write") and "/.team/" not in b["input"].get("file_path", ""):
                 edits.append(b["input"].get("file_path"))
 res["P7 hands-off"] = (not edits, ", ".join(edits[:5]) or "no lead edits outside .team/")
+
+ran_tier = False
+for f in glob.glob(f"{run}/transcripts/lead-*.jsonl"):
+    for l in open(f):
+        ev = json.loads(l)
+        for b in (ev.get("message", {}).get("content", []) if ev.get("type") == "assistant" else []):
+            if b.get("type") == "tool_use" and b["name"] == "Bash" and "tier.py" in b["input"].get("command", ""):
+                ran_tier = True
+man = json.load(open(f"{team}manifest.json")) if team and os.path.exists(f"{team}manifest.json") else {}
+seats = man.get("jobs", {}).get("TASK 1", {}).get("seats", [])
+bad = [s["label"] for s in seats if not s.get("base") or s.get("tier_ok") is not True
+       or (s.get("actual") and (s["actual"].get("model") or "") != s["model"])]
+res["P8 models"] = (ran_tier and bool(seats) and not bad,
+                    f"tier.py ran={ran_tier}; " + ", ".join(f"{s['label']}:{s.get('base')}{'+' + ' '.join(s.get('signals') or []) if s.get('signals') else ''}->{s.get('tier')}" for s in seats)
+                    + (f"; bad: {bad}" if bad else ""))
 
 for k, (ok, why) in res.items():
     print(f"{'PASS' if ok else 'FAIL'}  {k:13} {why}")

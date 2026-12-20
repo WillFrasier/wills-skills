@@ -242,4 +242,43 @@ with tempfile.TemporaryDirectory() as t:
     check(len(next(s for s in job["seats"] if s["label"] == "dev")["spawns"]) == 1, "other seats keep one spawn")
     check(job["missing_seats"] == [], "a respawn doesn't make a seat missing")
 
+# An unforced 12-cell roster: base tier and signals are recorded, tier.py recomputes them, a mismatch is flagged.
+TIER_ROSTER = """status: live
+autonomy: high (config)
+
+| label | persona | agent type | base | signals | model | effort | spec | agent id | worktree | status | jobs done |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| dev | developer | team-builder | standard | D3 | haiku | low | .team/x/seats/dev.md | a1 | | idle | 1 |
+| user | end-user | team-reader | standard | U5 | haiku | medium | .team/x/seats/user.md | a2 | | idle | 1 |
+| reviewer | code-reviewer | team-reader | standard | D2 D4 | sonnet | medium | .team/x/seats/reviewer.md | a3 | | idle | 0 |
+"""
+with tempfile.TemporaryDirectory() as t:
+    m, _, team, env = build(Path(t), FULL_READ, ALL_SPAWNS)
+    (team / "roster.md").write_text(TIER_ROSTER)
+    r = subprocess.run([sys.executable, str(SCRIPT), str(team), "--manifest"], capture_output=True, text=True, env=env, check=True)
+    job = json.loads((team / "manifest.json").read_text())["jobs"]["TASK 1"]
+    seat = {s["label"]: s for s in job["seats"]}
+    check(seat["dev"]["base"] == "standard" and seat["dev"]["signals"] == ["D3"], "base and signals recorded")
+    check(seat["dev"]["tier"] == "light" and seat["dev"]["tier_ok"] is True, f"D3 moves standard to light: {seat['dev']}")
+    check(seat["user"]["tier"] == "deep" and seat["user"]["tier_ok"] is False, "U5 gives deep; haiku row is a mismatch")
+    check("warning: roster row 'user'" in r.stderr, "mismatch warned on stderr")
+    check(seat["reviewer"]["tier"] == "standard" and seat["reviewer"]["tier_ok"] is True, "code-reviewer floor holds at standard")
+    check(all(s["choice_source"] == "signals" for s in job["seats"]), "unforced rows with a base: choice_source signals")
+    out = subprocess.run([sys.executable, str(SCRIPT), str(team), "--export-seats"], capture_output=True, text=True, env=env, check=True).stdout
+    spec = status.parse_seats(out)
+    check([(s["label"], s["model"], s["effort"]) for s in spec["seats"]] ==
+          [("dev", "haiku", "low"), ("user", "haiku", "medium"), ("reviewer", "sonnet", "medium")],
+          f"export-seats round-trips through parse_seats: {spec['seats']}")
+    check(spec["seats"][0]["purpose"] == "standard D3", "export keeps base and signals as the purpose")
+
+# Legacy 10-cell rows still parse, with no base tier: choice_source unrecorded.
+with tempfile.TemporaryDirectory() as t:
+    m, _, team, env = build(Path(t), FULL_READ, ALL_SPAWNS)
+    roster = team / "roster.md"
+    roster.write_text("\n".join(l for l in roster.read_text().splitlines() if not l.startswith("forced:")) + "\n")
+    subprocess.run([sys.executable, str(SCRIPT), str(team), "--manifest"], capture_output=True, env=env, check=True)
+    job = json.loads((team / "manifest.json").read_text())["jobs"]["TASK 1"]
+    check(all(s["base"] is None and s["tier"] is None and s["choice_source"] == "unrecorded" for s in job["seats"]),
+          "10-cell rows: no tier, choice_source unrecorded")
+
 print("ok")
