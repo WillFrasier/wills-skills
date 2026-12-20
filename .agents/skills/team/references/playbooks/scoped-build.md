@@ -13,7 +13,7 @@
 | `reviewer` | code-reviewer | deep | 1 | 1 | verify | after `dev` reports DONE | nothing |
 | `end-user` | end-user | standard | – | if UI is involved | verify | after integration | nothing |
 
-The `pm` seat is the point of this playbook: never drop it, and never write its expectations yourself. This playbook runs at size M or L, never S: an underspecified ask has product choices to make. Size never adds a second builder. If the plan from Define splits into parallel workstreams, chain to Feature squad for the build.
+The `pm` seat is the point of this playbook: never drop it, and never write its expectations yourself, unless the run's arm file turns the pm off (personas index, Enabled and fallback). This playbook runs at size M or L, never S: an underspecified ask has product choices to make. Size never adds a second builder. If the plan from Define splits into parallel workstreams, chain to Feature squad for the build.
 
 ## Communication
 
