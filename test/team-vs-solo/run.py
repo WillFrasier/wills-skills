@@ -166,7 +166,8 @@ def main():
     meta = {"task": task, "arm": arm, "rep": rep, "started": stamp, "dir": d, "base": base, "prompt": prompt,
             "flags": flags("sonnet"), "spec": spec, "skill_commit": git(REPO, "rev-parse", "--short", "HEAD"),
             "harness_sha": hashlib.sha256(b"".join(open(f"{HERE}/{f}", "rb").read() for f in ("run.py", "score.py"))
-                                          + b"".join(open(f, "rb").read() for f in sorted(glob.glob(f"{tdir}/**/*", recursive=True)) if os.path.isfile(f))).hexdigest()[:12],
+                                          + b"".join(open(f, "rb").read() for f in sorted(glob.glob(f"{tdir}/**/*", recursive=True))
+                                                       if os.path.isfile(f) and not f.endswith(".patch"))).hexdigest()[:12],
             "skill_dirty": bool(git(REPO, "status", "--porcelain", "--", ".agents/skills")),
             "arm_file": open(f"{HERE}/arms/{arm}.md").read() if arm in FORCED else None,
             "arm_file_sha": hashlib.sha256(open(f"{HERE}/arms/{arm}.md", "rb").read()).hexdigest()[:12] if arm in FORCED else None,

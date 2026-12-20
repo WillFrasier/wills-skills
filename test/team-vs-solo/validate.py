@@ -55,7 +55,10 @@ def leaks(t, spec, specs):
     """Places outside the task that quote its hidden checks: the skill tree, the app, other tasks' prompts."""
     needles = {t} | {c[k].strip().lower() for c in spec["checks"] for k in ("what", "complaint", "answer")
                      if len(c.get(k, "").strip()) >= 20}
-    hay = glob.glob(f"{REPO}/.agents/skills/**/*", recursive=True) + glob.glob(f"{APPS}/{spec.get('app', 'ts')}/app/**/*", recursive=True)
+    # What a run can read: the skills as run.py copies them (no tests, README, CHANGELOG), the app, other prompts.
+    skip = ("/tests/", "/README.md", "/CHANGELOG.md", "__pycache__")
+    hay = [f for f in glob.glob(f"{REPO}/.agents/skills/**/*", recursive=True) if not any(x in f for x in skip)]
+    hay += glob.glob(f"{APPS}/{spec.get('app', 'ts')}/app/**/*", recursive=True)
     hay += [f"{HERE}/tasks/{o}/prompt.md" for o in specs if o != t]
     hits = []
     for f in hay:
@@ -67,7 +70,8 @@ def leaks(t, spec, specs):
             continue
         for n in needles:
             if (n == t and re.search(rf"(?<![\w-]){re.escape(n)}(?![\w-])", body)) or (n != t and n in body):
-                hits.append(f"{os.path.relpath(f, REPO)}: {n[:50]}")
+                # Held tasks: name the file only, so reading this report does not reveal the hidden check.
+                hits.append(os.path.relpath(f, REPO) + ("" if spec.get("suite") == "held" else f": {n[:50]}"))
     return sorted(set(hits))
 
 
