@@ -117,7 +117,7 @@ class Session:
         if st["sid"]:
             args += ["--resume", st["sid"]]
         t0 = now()
-        r = subprocess.run(args, cwd=d, capture_output=True, text=True, env=env, stdin=subprocess.DEVNULL)
+        r = harness.run_turn(args, d, env)
         wall = now() - t0
         os.makedirs(f"{self.sealed}/turns", exist_ok=True)
         open(f"{self.sealed}/turns/turn{n}.json", "w").write(r.stdout + r.stderr)

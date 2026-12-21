@@ -144,15 +144,36 @@ def committed_ref(d, base):
     return None
 
 
-def kill_strays(d):
+def kill_strays(d, keep=()):
     killed, pid = [], None
     ps = subprocess.run(["lsof", "-a", "-d", "cwd", "-Fpn"], capture_output=True, text=True).stdout
     for line in ps.splitlines():
         if line.startswith("p"):
             pid = line[1:]
-        elif line.startswith("n") and pid and line[1:].startswith(d) and pid != str(os.getpid()):
+        elif line.startswith("n") and pid and line[1:].startswith(d) and pid != str(os.getpid()) and pid not in keep:
             subprocess.run(["kill", pid]); killed.append(pid)
     return killed
+
+
+TURN_SOFT, TURN_HARD = 1200, 2400  # seconds
+
+
+def run_turn(args, d, env):
+    """One claude -p turn. A turn the agent leaves waiting on a background server it started (claude -p waits for
+    its background shells) would otherwise hang until that shell's own 2-hour limit. After TURN_SOFT, kill the
+    agent's strays in d so the turn ends normally with its reply; after TURN_HARD, kill claude itself."""
+    p = subprocess.Popen(args, cwd=d, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                         stderr=subprocess.PIPE, text=True)
+    try:
+        out, err = p.communicate(timeout=TURN_SOFT)
+    except subprocess.TimeoutExpired:
+        kill_strays(d, keep=(str(p.pid),))
+        try:
+            out, err = p.communicate(timeout=TURN_HARD - TURN_SOFT)
+        except subprocess.TimeoutExpired:
+            p.kill()
+            out, err = p.communicate()
+    return subprocess.CompletedProcess(args, p.returncode, out, err)
 
 
 def classify_questions(msg, spec, sim_dir, out):
@@ -227,10 +248,16 @@ def main():
         for n in range(1, spec["max_rounds"] + 1):
             args = [CLAUDE, "-p", msg, *flags("sonnet", d)] + (["--resume", sid] if sid else [])
             t0 = time.time()
-            r = subprocess.run(args, cwd=d, capture_output=True, text=True, env=env, stdin=subprocess.DEVNULL)
+            r = run_turn(args, d, env)
             wall = time.time() - t0
             open(f"{log}/turn{n}.json", "w").write(r.stdout + r.stderr)
-            out = parse(r.stdout)
+            try:
+                out = parse(r.stdout)
+            except ValueError:  # killed at TURN_HARD: no reply; this turn's cost is lost from the total
+                if not sid:
+                    raise
+                out = {"session_id": sid, "result": "", "is_error": True, "timed_out": True,
+                       "total_cost_usd": rounds[-1]["cost_cum"] if rounds else 0}
             sid = out["session_id"]
             if sid not in sids:
                 sids.append(sid)
