@@ -10,7 +10,7 @@ For each task:
   base       scores a fresh Shelf N times. A stated, inferable or preference check that passes on base
              is invalid: it measures nothing.
   reference  applies tasks/<t>/reference.patch (and alt.patch, a second valid design) to base and scores it.
-             Every check must pass on both. Without either, lists the checks no stored run ever passed.
+             Every check must pass on both; a held task without alt.patch, or a failing check on either, fails the run. Without either, lists the checks no stored run ever passed.
   leaks      every check's what/complaint/answer text (20+ characters) and the task id, searched for in the
              skill tree, the app, and the other tasks' prompts. Any hit is a leak.
   stored     rescoring each stored run's deliverable_ref N times. A check that differs between reps
@@ -167,6 +167,23 @@ def main():
     for t, r in report["tasks"].items():
         for h in r["leaks"]:
             print(f"LEAK {t}: {h}")
+    problems = gate_problems(report)
+    for p in problems:
+        print(f"FAIL {p}")
+    if problems:
+        sys.exit(1)
+
+
+def gate_problems(report):
+    """A held task needs two valid designs that pass every check: reference.patch and an independently written alt.patch."""
+    out = []
+    for t, r in report["tasks"].items():
+        if r["suite"] == "held" and not r.get("alt"):
+            out.append(f"{t}: held task has no alt.patch (a second, blind design)")
+        for name in ("reference", "alt"):
+            if r.get(name) and r[name]["failing"]:
+                out.append(f"{t}: {name}.patch fails {', '.join(r[name]['failing'])}")
+    return out
 
 
 if __name__ == "__main__":
