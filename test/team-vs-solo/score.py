@@ -98,7 +98,10 @@ def score(task, repo, base, ref=None):
         checks["S5"] = rc_t == 0 and rc_c == 0
 
         files, added, removed = diff(repo, base, ref, tmp)
-        touches = any(f.startswith("test/") and os.path.exists(os.path.join(work, f)) and tc["mention"] in open(os.path.join(work, f)).read().lower()
+        # "mention" may list alternatives split by "|", so a task can accept the request's word and its synonyms.
+        words = tc["mention"].split("|")
+        touches = any(f.startswith("test/") and os.path.exists(os.path.join(work, f))
+                      and any(w in open(os.path.join(work, f)).read().lower() for w in words)
                       for f in files)
         checks[tc["id"]] = touches and checks["S5"]
 

@@ -1,0 +1,1 @@
+People keep getting charged for classes they got moved into off the waitlist after they'd already made other plans. When a spot opens up, hold it for the first person waiting for 2 hours and let them grab it, instead of booking them in automatically.

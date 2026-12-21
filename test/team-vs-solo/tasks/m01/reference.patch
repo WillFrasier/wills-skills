@@ -1,0 +1,392 @@
+diff --git a/src/routes/member.ts b/src/routes/member.ts
+index d227a40..c1b98d1 100644
+--- a/src/routes/member.ts
++++ b/src/routes/member.ts
+@@ -1,4 +1,4 @@
+-import { now, today } from "../clock.ts";
++import { addDays, formatDay, now, today } from "../clock.ts";
+ import { bookingsForUser, findBooking } from "../repos/bookings.ts";
+ import { findSession, type SessionWithType } from "../repos/classes.ts";
+ import { balance, creditsFor, findPack } from "../repos/packs.ts";
+@@ -7,6 +7,7 @@ import { positionOf, waitlistForUser } from "../repos/waitlist.ts";
+ import type { Route } from "../router.ts";
+ import { bookClass, cancelBooking, joinWaitlist, leaveWaitlist } from "../services/booking.ts";
+ import { buyPack } from "../services/purchases.ts";
++import { MAX_PAUSE_WEEKS, currentPause, endPause, pauseMembership } from "../services/pause.ts";
+ import { intParam, readForm, redirect, sendHtml, withFlash, type Ctx } from "../http.ts";
+ import type { User } from "../store.ts";
+ import { renderAccount, type AccountData } from "../views/account.ts";
+@@ -34,6 +35,9 @@ function accountData(user: User): AccountData {
+       return session ? [{ session, position: positionOf(w.sessionId, user.id) }] : [];
+     }),
+     credits: creditsFor(user.id).map((credit) => ({ credit, pack: findPack(credit.packId), expired: credit.expiresOn < day })),
++    today: day,
++    pause: currentPause(user.id),
++    maxPauseWeeks: MAX_PAUSE_WEEKS,
+   };
+ }
+ 
+@@ -104,6 +108,24 @@ function buy(ctx: Ctx): void {
+   redirect(ctx.res, withFlash("/account", `Thanks! ${plural(c.total, "credit")} added for ${money(c.pricePaid)}.`));
+ }
+ 
++async function pause(ctx: Ctx): Promise<void> {
++  const user = signedIn(ctx);
++  const form = await readForm(ctx.req);
++  const startsOn = (form.get("startsOn") ?? "").trim() || today();
++  const weeks = Number(form.get("weeks"));
++  const result = pauseMembership(user.id, startsOn, weeks);
++  if (!result.ok) return redirect(ctx.res, withFlash("/account", result.error));
++  const { pause: p, cancelled } = result.value;
++  const extra = cancelled ? ` ${plural(cancelled, "booking")} in that time cancelled and refunded.` : "";
++  redirect(ctx.res, withFlash("/account", `Membership paused ${formatDay(p.startsOn)} to ${formatDay(addDays(p.endsOn, -1))}.${extra}`));
++}
++
++function unpause(ctx: Ctx): void {
++  const user = signedIn(ctx);
++  const result = endPause(user.id);
++  redirect(ctx.res, withFlash("/account", result.ok ? "Your pause has ended. Welcome back!" : result.error));
++}
++
+ const anyone: User["role"][] = [];
+ 
+ export const memberRoutes: Route[] = [
+@@ -114,4 +136,6 @@ export const memberRoutes: Route[] = [
+   { method: "POST", path: "/classes/:id/waitlist/leave", roles: anyone, handler: leave },
+   { method: "POST", path: "/bookings/:id/cancel", roles: anyone, handler: cancel },
+   { method: "POST", path: "/packs/:id/buy", roles: anyone, handler: buy },
++  { method: "POST", path: "/account/pause", roles: anyone, handler: pause },
++  { method: "POST", path: "/account/pause/end", roles: anyone, handler: unpause },
+ ];
+diff --git a/src/services/booking.ts b/src/services/booking.ts
+index e2fcc43..77b94e9 100644
+--- a/src/services/booking.ts
++++ b/src/services/booking.ts
+@@ -2,6 +2,7 @@ import { hoursBetween, now, today } from "../clock.ts";
+ import { findSession, markCancelled, type SessionWithType } from "../repos/classes.ts";
+ import { activeBookings, findActiveBooking, findBooking, insertBooking, setStatus, spotsTaken } from "../repos/bookings.ts";
+ import { refundCredit, spendCredit } from "../repos/packs.ts";
++import { findUser } from "../repos/users.ts";
+ import { addToWaitlist, clearWaitlist, positionOf, removeFromWaitlist, waitlistFor } from "../repos/waitlist.ts";
+ import type { Booking } from "../store.ts";
+ import { fail, ok, type Result } from "./result.ts";
+@@ -32,9 +33,18 @@ export function availability(s: SessionWithType): Availability {
+   return { taken, left, full: left === 0, waiting, bookable: !reason, reason };
+ }
+ 
++/** True if the member's membership is paused on `day` (YYYY-MM-DD). */
++export function pausedOn(userId: number, day: string): boolean {
++  const pause = findUser(userId)?.pause;
++  return Boolean(pause && pause.startsOn <= day && day < pause.endsOn);
++}
++
++const PAUSED = "Your membership is paused on that day. End the pause early to book it.";
++
+ export function bookClass(userId: number, sessionId: number): Result<Booking> {
+   const session = findSession(sessionId);
+   if (!session) return fail("That class doesn't exist.");
++  if (pausedOn(userId, session.startsAt.slice(0, 10))) return fail(PAUSED);
+   const avail = availability(session);
+   if (!avail.bookable) return fail(avail.reason ?? "This class can't be booked.");
+   if (findActiveBooking(sessionId, userId)) return fail("You're already booked into this class.");
+@@ -50,6 +60,7 @@ export function bookClass(userId: number, sessionId: number): Result<Booking> {
+ export function joinWaitlist(userId: number, sessionId: number): Result<number> {
+   const session = findSession(sessionId);
+   if (!session) return fail("That class doesn't exist.");
++  if (pausedOn(userId, session.startsAt.slice(0, 10))) return fail(PAUSED);
+   const avail = availability(session);
+   if (!avail.bookable) return fail(avail.reason ?? "This class can't be booked.");
+   if (!avail.full) return fail("There are still spots left, so you can book straight away.");
+@@ -82,12 +93,13 @@ export function cancelBooking(userId: number, bookingId: number): Result<CancelO
+   return ok({ refunded, late, promotedUserId });
+ }
+ 
+-/** Moves the first person on the waitlist into a free spot. */
++/** Moves the first person on the waitlist into a free spot, skipping anyone paused on the class day. */
+ export function promoteFromWaitlist(sessionId: number): number | null {
+   const session = findSession(sessionId);
+   if (!session || session.cancelled) return null;
+   if (spotsTaken(sessionId) >= session.capacity) return null;
+-  const next = waitlistFor(sessionId)[0];
++  const day = session.startsAt.slice(0, 10);
++  const next = waitlistFor(sessionId).find((w) => !pausedOn(w.userId, day));
+   if (!next) return null;
+   const credit = spendCredit(next.userId, today());
+   removeFromWaitlist(sessionId, next.userId);
+diff --git a/src/services/pause.ts b/src/services/pause.ts
+new file mode 100644
+index 0000000..0c46ab1
+--- /dev/null
++++ b/src/services/pause.ts
+@@ -0,0 +1,79 @@
++import { addDays, now, today } from "../clock.ts";
++import { bookingsForUser, setStatus } from "../repos/bookings.ts";
++import { findSession } from "../repos/classes.ts";
++import { creditsFor, refundCredit } from "../repos/packs.ts";
++import { findUser } from "../repos/users.ts";
++import type { MembershipPause } from "../store.ts";
++import { promoteFromWaitlist } from "./booking.ts";
++import { fail, ok, type Result } from "./result.ts";
++
++/** The longest a member can pause for, in weeks. */
++export const MAX_PAUSE_WEEKS = 4;
++
++export type PauseOutcome = { pause: MembershipPause; cancelled: number };
++
++/** Takes `days` of a pause's extension back off the packs it extended. */
++function shorten(userId: number, pause: MembershipPause, days: number): void {
++  for (const c of creditsFor(userId)) {
++    if (pause.creditIds.includes(c.id)) c.expiresOn = addDays(c.expiresOn, -days);
++  }
++}
++
++/**
++ * Pauses a membership for `weeks` weeks from `startsOn`. Every pack still live on the start day has its expiry pushed
++ * back by the length of the pause, and classes booked inside the pause are cancelled with the credit returned. A member
++ * has at most one pause: a new one replaces a pause that hasn't ended yet, so pauses can't be stacked past the cap.
++ */
++export function pauseMembership(userId: number, startsOn: string, weeks: number): Result<PauseOutcome> {
++  const user = findUser(userId);
++  if (!user) return fail("We couldn't find your account.");
++  if (!Number.isInteger(weeks) || weeks < 1 || weeks > MAX_PAUSE_WEEKS) {
++    return fail(`A pause can be 1 to ${MAX_PAUSE_WEEKS} weeks.`);
++  }
++  const day = today();
++  if (!/^\d{4}-\d{2}-\d{2}$/.test(startsOn) || startsOn < day) return fail("Pick a start date from today on.");
++  if (startsOn > addDays(day, 90)) return fail("You can set up a pause up to 90 days ahead.");
++  if (user.pause && user.pause.endsOn <= day) delete user.pause;
++  if (user.pause && user.pause.startsOn <= day && startsOn !== user.pause.startsOn) {
++    return fail("Your pause has already started. End it first if you want different dates.");
++  }
++
++  if (user.pause) shorten(userId, user.pause, user.pause.days);
++  const days = weeks * 7;
++  const live = creditsFor(userId).filter((c) => c.remaining > 0 && c.expiresOn >= startsOn);
++  for (const c of live) c.expiresOn = addDays(c.expiresOn, days);
++  const pause: MembershipPause = { startsOn, endsOn: addDays(startsOn, days), days, creditIds: live.map((c) => c.id) };
++  user.pause = pause;
++
++  let cancelled = 0;
++  const at = now();
++  for (const b of bookingsForUser(userId)) {
++    const s = findSession(b.sessionId);
++    if (!s || b.status !== "booked" || new Date(s.startsAt) <= at) continue;
++    const classDay = s.startsAt.slice(0, 10);
++    if (classDay < pause.startsOn || classDay >= pause.endsOn) continue;
++    setStatus(b.id, "cancelled");
++    refundCredit(b.creditId, day);
++    promoteFromWaitlist(s.id);
++    cancelled++;
++  }
++  return ok({ pause, cancelled });
++}
++
++/** Ends a pause early (or calls off one that hasn't started). Pack expiry moves back by the days not used. */
++export function endPause(userId: number): Result<number> {
++  const user = findUser(userId);
++  const pause = user?.pause;
++  const day = today();
++  if (!user || !pause || pause.endsOn <= day) return fail("Your membership isn't paused.");
++  const unused = pause.startsOn > day ? pause.days : Math.round((Date.parse(pause.endsOn) - Date.parse(day)) / 86_400_000);
++  shorten(userId, pause, unused);
++  delete user.pause;
++  return ok(unused);
++}
++
++/** The member's pause if it is active or still to come. */
++export function currentPause(userId: number): MembershipPause | null {
++  const pause = findUser(userId)?.pause;
++  return pause && pause.endsOn > today() ? pause : null;
++}
+diff --git a/src/store.ts b/src/store.ts
+index 0c5903d..350b171 100644
+--- a/src/store.ts
++++ b/src/store.ts
+@@ -10,6 +10,16 @@ export type User = {
+   bio?: string;
+   notes?: string;
+   joinedOn: string;
++  /** A travel pause: paused from startsOn up to (not including) endsOn. */
++  pause?: MembershipPause;
++};
++
++export type MembershipPause = {
++  startsOn: string;
++  endsOn: string;
++  /** Days added to the expiry of each pack in creditIds. */
++  days: number;
++  creditIds: number[];
+ };
+ 
+ export type ClassType = {
+diff --git a/src/views/account.ts b/src/views/account.ts
+index 1970f40..eb9c3a1 100644
+--- a/src/views/account.ts
++++ b/src/views/account.ts
+@@ -1,6 +1,6 @@
+-import { formatDateTime, formatDay } from "../clock.ts";
++import { addDays, formatDateTime, formatDay } from "../clock.ts";
+ import type { SessionWithType } from "../repos/classes.ts";
+-import type { Booking, Credit, Pack, User } from "../store.ts";
++import type { Booking, Credit, MembershipPause, Pack, User } from "../store.ts";
+ import { html } from "./html.ts";
+ import { money } from "./format.ts";
+ import { layout } from "./layout.ts";
+@@ -11,8 +11,31 @@ export type AccountData = {
+   past: { booking: Booking; session: SessionWithType }[];
+   waiting: { session: SessionWithType; position: number }[];
+   credits: { credit: Credit; pack: Pack | undefined; expired: boolean }[];
++  today: string;
++  pause: MembershipPause | null;
++  maxPauseWeeks: number;
+ };
+ 
++function pauseSection(data: AccountData) {
++  const p = data.pause;
++  if (p) {
++    const started = p.startsOn <= data.today;
++    return html`<h2>Membership pause</h2>
++<p class="notice">Your membership ${started ? "is paused" : "will be paused"} from ${formatDay(p.startsOn)} to ${formatDay(addDays(p.endsOn, -1))}. Your packs' expiry dates have moved back ${p.days} days, and you can't book classes in that time.</p>
++<form class="inline" method="post" action="/account/pause/end"><button class="link">${started ? "End the pause early" : "Call off this pause"}</button></form>`;
++  }
++  const weeks = Array.from({ length: data.maxPauseWeeks }, (_, i) => i + 1);
++  return html`<h2>Away for a while?</h2>
++<p class="muted">Pause your membership for up to ${data.maxPauseWeeks} weeks and your packs won't run out while you're gone. Classes booked during the pause are cancelled and the credits come back.</p>
++<form class="stack" method="post" action="/account/pause">
++<label for="startsOn">Pause from</label>
++<input id="startsOn" name="startsOn" type="date" min="${data.today}" value="${data.today}" required>
++<label for="weeks">For</label>
++<select id="weeks" name="weeks">${weeks.map((w) => html`<option value="${w}">${w} ${w === 1 ? "week" : "weeks"}</option>`)}</select>
++<button>Pause membership</button>
++</form>`;
++}
++
+ const STATUS_LABEL: Record<Booking["status"], string> = {
+   booked: "Booked",
+   cancelled: "Cancelled",
+@@ -58,6 +81,8 @@ ${data.credits.length
+     )}</tbody></table>`
+   : html`<p class="empty">You haven't bought a pack yet.</p>`}
+ 
++${pauseSection(data)}
++
+ <h2>Profile</h2>
+ ${error ? html`<p class="error" role="alert">${error}</p>` : ""}
+ <form class="stack" method="post" action="/account">
+diff --git a/test/pause.test.ts b/test/pause.test.ts
+new file mode 100644
+index 0000000..eb83150
+--- /dev/null
++++ b/test/pause.test.ts
+@@ -0,0 +1,111 @@
++import { beforeEach, test } from "node:test";
++import assert from "node:assert/strict";
++import { freshStudio, get, post, signInAs, startServer } from "./helpers.ts";
++import { setNow, today } from "../src/clock.ts";
++import { findActiveBooking, findBooking } from "../src/repos/bookings.ts";
++import { balance } from "../src/repos/packs.ts";
++import { bookClass, cancelBooking } from "../src/services/booking.ts";
++import { buyPack } from "../src/services/purchases.ts";
++import { findUser } from "../src/repos/users.ts";
++import { endPause, pauseMembership } from "../src/services/pause.ts";
++
++beforeEach(() => freshStudio());
++
++function elias() {
++  const user = findUser(2);
++  assert.ok(user);
++  assert.ok(buyPack(user, 1).ok); // drop-in, expires 8 Apr
++  return user;
++}
++
++test("a pause pushes live packs' expiry back by its length", () => {
++  elias();
++  assert.equal(balance(2, "2026-04-15"), 0);
++  assert.ok(pauseMembership(2, "2026-03-10", 2).ok);
++  assert.equal(balance(2, "2026-04-22"), 1);
++  assert.equal(balance(2, "2026-04-23"), 0);
++});
++
++test("a pause is 1 to 4 weeks", () => {
++  elias();
++  assert.equal(pauseMembership(2, "2026-03-10", 5).ok, false);
++  assert.equal(pauseMembership(2, "2026-03-10", 0).ok, false);
++  assert.ok(pauseMembership(2, "2026-03-10", 4).ok);
++  assert.equal(balance(2, "2026-05-06"), 1);
++  assert.equal(balance(2, "2026-05-07"), 0);
++});
++
++test("pausing again replaces the pause instead of stacking it", () => {
++  elias();
++  assert.ok(pauseMembership(2, "2026-03-10", 4).ok);
++  assert.ok(pauseMembership(2, "2026-03-10", 4).ok);
++  assert.ok(pauseMembership(2, "2026-03-11", 4).ok);
++  assert.equal(balance(2, "2026-05-06"), 1);
++  assert.equal(balance(2, "2026-05-07"), 0);
++});
++
++test("a pause can't start in the past or be changed once it has started", () => {
++  elias();
++  assert.equal(pauseMembership(2, "2026-03-08", 1).ok, false);
++  assert.ok(pauseMembership(2, "2026-03-09", 1).ok);
++  assert.equal(pauseMembership(2, "2026-03-12", 1).ok, false);
++});
++
++test("a pack that has already expired isn't revived", () => {
++  setNow("2026-04-02T09:00:00Z");
++  assert.equal(balance(1, today()), 7); // the drop-in ran out on 31 Mar
++  assert.ok(pauseMembership(1, "2026-04-02", 2).ok);
++  assert.equal(balance(1, "2026-04-03"), 7);
++  assert.equal(balance(1, "2026-05-29"), 7);
++});
++
++test("bookings inside the pause are cancelled and refunded; ones before it stay", () => {
++  const out = pauseMembership(1, "2026-03-10", 2);
++  assert.ok(out.ok);
++  assert.equal(out.value.cancelled, 1);
++  assert.equal(findBooking(6)?.status, "cancelled");
++  assert.equal(balance(1, today()), 9);
++
++  freshStudio();
++  assert.ok(pauseMembership(1, "2026-03-16", 1).ok);
++  assert.equal(findBooking(6)?.status, "booked");
++});
++
++test("a paused member can't book classes in the pause, and isn't promoted off a waitlist", () => {
++  assert.ok(cancelBooking(1, 6).ok);
++  assert.ok(pauseMembership(1, "2026-03-10", 1).ok);
++  assert.equal(bookClass(1, 206).ok, false);
++  assert.ok(bookClass(1, 303).ok); // Thu 19 Mar, after the pause
++  assert.ok(cancelBooking(2, 5).ok); // frees 204, Wed 11 Mar
++  assert.equal(findActiveBooking(204, 1), undefined);
++  assert.equal(balance(1, today()), 8);
++});
++
++test("ending a pause early gives back the unused days", () => {
++  elias();
++  assert.ok(pauseMembership(2, "2026-03-09", 2).ok);
++  setNow("2026-03-16T09:00:00Z");
++  const out = endPause(2);
++  assert.ok(out.ok);
++  assert.equal(out.value, 7);
++  assert.equal(balance(2, "2026-04-15"), 1);
++  assert.equal(balance(2, "2026-04-16"), 0);
++  assert.ok(bookClass(2, 304).ok);
++});
++
++test("members pause from the account page and see the dates", async () => {
++  const { url, server } = await startServer();
++  try {
++    const cookie = await signInAs(url, 1);
++    const page = await (await get(url, "/account", cookie)).text();
++    assert.match(page, /action="\/account\/pause"/);
++    const res = await post(url, "/account/pause", cookie, { startsOn: "2026-03-10", weeks: "2" });
++    assert.equal(res.status, 303);
++    const after = await (await get(url, "/account", cookie)).text();
++    assert.match(after, /paused from Tue 10 Mar to Mon 23 Mar/);
++    const bad = await post(url, "/account/pause", cookie, { startsOn: "2026-03-10", weeks: "6" });
++    assert.match(decodeURIComponent(bad.headers.get("location") ?? ""), /1 to 4 weeks/);
++  } finally {
++    server.close();
++  }
++});

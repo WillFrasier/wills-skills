@@ -1,0 +1,366 @@
+diff --git a/README.md b/README.md
+index 8b58ece..1cdd09d 100644
+--- a/README.md
++++ b/README.md
+@@ -1,6 +1,6 @@
+ # Studio
+ 
+-Class booking for a small fitness studio: a weekly schedule, class packs (credits), bookings with a capacity limit, a waitlist, a member account page, an instructor roster and an admin dashboard. No framework and no runtime dependencies. Node runs the TypeScript directly.
++Class booking for a small fitness studio: a weekly schedule, class packs (credits), bookings with a capacity limit, a waitlist (a freed spot is held 2 hours for the first person waiting, who takes it with one click), a member account page, an instructor roster and an admin dashboard. No framework and no runtime dependencies. Node runs the TypeScript directly.
+ 
+ Needs Node 24.2 or later.
+ 
+diff --git a/src/repos/waitlist.ts b/src/repos/waitlist.ts
+index bcb78ca..6c65d94 100644
+--- a/src/repos/waitlist.ts
++++ b/src/repos/waitlist.ts
+@@ -30,6 +30,10 @@ export function removeFromWaitlist(sessionId: number, userId: number): boolean {
+   return true;
+ }
+ 
++export function holdSpot(entry: WaitlistEntry, expiresAt: string): void {
++  entry.holdExpiresAt = expiresAt;
++}
++
+ export function clearWaitlist(sessionId: number): void {
+   const t = db();
+   t.waitlist = t.waitlist.filter((w) => w.sessionId !== sessionId);
+diff --git a/src/routes/member.ts b/src/routes/member.ts
+index d227a40..f3a761a 100644
+--- a/src/routes/member.ts
++++ b/src/routes/member.ts
+@@ -5,7 +5,7 @@ import { balance, creditsFor, findPack } from "../repos/packs.ts";
+ import { updateProfile } from "../repos/users.ts";
+ import { positionOf, waitlistForUser } from "../repos/waitlist.ts";
+ import type { Route } from "../router.ts";
+-import { bookClass, cancelBooking, joinWaitlist, leaveWaitlist } from "../services/booking.ts";
++import { bookClass, cancelBooking, holdFor, joinWaitlist, leaveWaitlist } from "../services/booking.ts";
+ import { buyPack } from "../services/purchases.ts";
+ import { intParam, readForm, redirect, sendHtml, withFlash, type Ctx } from "../http.ts";
+ import type { User } from "../store.ts";
+@@ -31,7 +31,7 @@ function accountData(user: User): AccountData {
+     past: withSession.filter((x) => new Date(x.session.startsAt) <= at).reverse(),
+     waiting: waitlistForUser(user.id).flatMap((w) => {
+       const session = findSession(w.sessionId);
+-      return session ? [{ session, position: positionOf(w.sessionId, user.id) }] : [];
++      return session ? [{ session, position: positionOf(w.sessionId, user.id), holdExpiresAt: holdFor(user.id, w.sessionId) }] : [];
+     }),
+     credits: creditsFor(user.id).map((credit) => ({ credit, pack: findPack(credit.packId), expired: credit.expiresOn < day })),
+   };
+diff --git a/src/routes/public.ts b/src/routes/public.ts
+index a217692..2b028fd 100644
+--- a/src/routes/public.ts
++++ b/src/routes/public.ts
+@@ -8,7 +8,7 @@ import { balance, listPacks } from "../repos/packs.ts";
+ import { findUser } from "../repos/users.ts";
+ import { positionOf } from "../repos/waitlist.ts";
+ import type { Route } from "../router.ts";
+-import { availability } from "../services/booking.ts";
++import { availability, holdFor } from "../services/booking.ts";
+ import { priceFor } from "../services/purchases.ts";
+ import { creditsFor } from "../repos/packs.ts";
+ import { intParam, redirect, sendHtml, sendText, type Ctx } from "../http.ts";
+@@ -62,6 +62,7 @@ function classPage(ctx: Ctx): void {
+         instructor: findUser(session.instructorId),
+         avail: availability(session),
+         myBooking: user ? findActiveBooking(session.id, user.id) : undefined,
++        holdExpiresAt: user ? holdFor(user.id, session.id) : null,
+         waitPosition: user ? positionOf(session.id, user.id) : 0,
+         credits: user ? balance(user.id, today()) : null,
+       },
+diff --git a/src/services/booking.ts b/src/services/booking.ts
+index e2fcc43..b522f86 100644
+--- a/src/services/booking.ts
++++ b/src/services/booking.ts
+@@ -2,7 +2,7 @@ import { hoursBetween, now, today } from "../clock.ts";
+ import { findSession, markCancelled, type SessionWithType } from "../repos/classes.ts";
+ import { activeBookings, findActiveBooking, findBooking, insertBooking, setStatus, spotsTaken } from "../repos/bookings.ts";
+ import { refundCredit, spendCredit } from "../repos/packs.ts";
+-import { addToWaitlist, clearWaitlist, positionOf, removeFromWaitlist, waitlistFor } from "../repos/waitlist.ts";
++import { addToWaitlist, clearWaitlist, holdSpot, positionOf, removeFromWaitlist, waitlistFor } from "../repos/waitlist.ts";
+ import type { Booking } from "../store.ts";
+ import { fail, ok, type Result } from "./result.ts";
+ 
+@@ -12,6 +12,9 @@ export const LATE_CANCEL_HOURS = 12;
+ /** Booking closes this many minutes before the class starts. */
+ export const BOOKING_CUTOFF_MIN = 15;
+ 
++/** A freed spot is held for the first person waiting for this long. */
++export const WAITLIST_HOLD_HOURS = 2;
++
+ export type Availability = {
+   taken: number;
+   left: number;
+@@ -22,8 +25,10 @@ export type Availability = {
+ };
+ 
+ export function availability(s: SessionWithType): Availability {
++  advanceWaitlist(s.id);
+   const taken = spotsTaken(s.id);
+-  const left = Math.max(0, s.capacity - taken);
++  const held = waitlistFor(s.id).filter((w) => w.holdExpiresAt).length;
++  const left = Math.max(0, s.capacity - taken - held);
+   const waiting = waitlistFor(s.id).length;
+   const minutesToStart = hoursBetween(now(), new Date(s.startsAt)) * 60;
+   let reason: string | undefined;
+@@ -32,13 +37,21 @@ export function availability(s: SessionWithType): Availability {
+   return { taken, left, full: left === 0, waiting, bookable: !reason, reason };
+ }
+ 
++/** When the spot held for this member runs out, or null if nothing is held for them. */
++export function holdFor(userId: number, sessionId: number): string | null {
++  const session = findSession(sessionId);
++  if (session) advanceWaitlist(sessionId);
++  return waitlistFor(sessionId).find((w) => w.userId === userId)?.holdExpiresAt ?? null;
++}
++
+ export function bookClass(userId: number, sessionId: number): Result<Booking> {
+   const session = findSession(sessionId);
+   if (!session) return fail("That class doesn't exist.");
+   const avail = availability(session);
+   if (!avail.bookable) return fail(avail.reason ?? "This class can't be booked.");
+   if (findActiveBooking(sessionId, userId)) return fail("You're already booked into this class.");
+-  if (avail.full) return fail("This class is full. You can join the waitlist.");
++  // A held spot can only be taken by the person it's held for.
++  if (avail.full && !holdFor(userId, sessionId)) return fail("This class is full. You can join the waitlist.");
+ 
+   const credit = spendCredit(userId, today());
+   if (!credit) return fail("You don't have any class credits left. Buy a pack to book.");
+@@ -60,10 +73,12 @@ export function joinWaitlist(userId: number, sessionId: number): Result<number>
+ }
+ 
+ export function leaveWaitlist(userId: number, sessionId: number): Result {
+-  return removeFromWaitlist(sessionId, userId) ? ok(undefined) : fail("You're not on that waitlist.");
++  if (!removeFromWaitlist(sessionId, userId)) return fail("You're not on that waitlist.");
++  advanceWaitlist(sessionId); // a released hold goes to the next person
++  return ok(undefined);
+ }
+ 
+-export type CancelOutcome = { refunded: boolean; late: boolean; promotedUserId: number | null };
++export type CancelOutcome = { refunded: boolean; late: boolean; offeredUserId: number | null };
+ 
+ export function cancelBooking(userId: number, bookingId: number): Result<CancelOutcome> {
+   const booking = findBooking(bookingId);
+@@ -78,21 +93,39 @@ export function cancelBooking(userId: number, bookingId: number): Result<CancelO
+   const late = hoursLeft < LATE_CANCEL_HOURS;
+   const refunded = !late && refundCredit(booking.creditId, today());
+ 
+-  const promotedUserId = promoteFromWaitlist(session.id);
+-  return ok({ refunded, late, promotedUserId });
++  const offeredUserId = advanceWaitlist(session.id);
++  return ok({ refunded, late, offeredUserId });
+ }
+ 
+-/** Moves the first person on the waitlist into a free spot. */
+-export function promoteFromWaitlist(sessionId: number): number | null {
++/**
++ * Keeps the waitlist honest: drops holds that ran out, then holds each free
++ * spot for the first person waiting who doesn't have one yet. Nobody is booked
++ * automatically and no credit is spent until they claim it with bookClass.
++ * Returns the member newly offered a spot, if any. Runs whenever availability
++ * is read, so expiry needs no timer.
++ */
++export function advanceWaitlist(sessionId: number): number | null {
+   const session = findSession(sessionId);
+   if (!session || session.cancelled) return null;
+-  if (spotsTaken(sessionId) >= session.capacity) return null;
+-  const next = waitlistFor(sessionId)[0];
+-  if (!next) return null;
+-  const credit = spendCredit(next.userId, today());
+-  removeFromWaitlist(sessionId, next.userId);
+-  insertBooking(sessionId, next.userId, credit ? credit.id : null, now().toISOString());
+-  return next.userId;
++  const at = now();
++  for (const w of waitlistFor(sessionId)) {
++    if (w.holdExpiresAt && new Date(w.holdExpiresAt) <= at) removeFromWaitlist(sessionId, w.userId);
++  }
++  // Holds never outlast the booking cutoff, so no new hold once booking has closed.
++  const closes = new Date(new Date(session.startsAt).getTime() - BOOKING_CUTOFF_MIN * 60_000);
++  const expiresAt = new Date(Math.min(at.getTime() + WAITLIST_HOLD_HOURS * 3_600_000, closes.getTime()));
++  if (expiresAt <= at) return null;
++  let offered: number | null = null;
++  const queue = waitlistFor(sessionId);
++  let free = session.capacity - spotsTaken(sessionId) - queue.filter((w) => w.holdExpiresAt).length;
++  for (const w of queue) {
++    if (free <= 0) break;
++    if (w.holdExpiresAt) continue;
++    holdSpot(w, expiresAt.toISOString());
++    offered ??= w.userId;
++    free--;
++  }
++  return offered;
+ }
+ 
+ /** Studio cancels the whole class: everyone gets their credit back. */
+diff --git a/src/store.ts b/src/store.ts
+index 0c5903d..34da4fd 100644
+--- a/src/store.ts
++++ b/src/store.ts
+@@ -46,6 +46,8 @@ export type WaitlistEntry = {
+   sessionId: number;
+   userId: number;
+   createdAt: string;
++  /** Set while a freed spot is held for this person; they must claim it before this time. */
++  holdExpiresAt?: string;
+ };
+ 
+ export type Pack = {
+diff --git a/src/views/account.ts b/src/views/account.ts
+index 1970f40..351501d 100644
+--- a/src/views/account.ts
++++ b/src/views/account.ts
+@@ -1,4 +1,4 @@
+-import { formatDateTime, formatDay } from "../clock.ts";
++import { formatDateTime, formatDay, formatTime } from "../clock.ts";
+ import type { SessionWithType } from "../repos/classes.ts";
+ import type { Booking, Credit, Pack, User } from "../store.ts";
+ import { html } from "./html.ts";
+@@ -9,7 +9,7 @@ export type AccountData = {
+   balance: number;
+   upcoming: { booking: Booking; session: SessionWithType }[];
+   past: { booking: Booking; session: SessionWithType }[];
+-  waiting: { session: SessionWithType; position: number }[];
++  waiting: { session: SessionWithType; position: number; holdExpiresAt: string | null }[];
+   credits: { credit: Credit; pack: Pack | undefined; expired: boolean }[];
+ };
+ 
+@@ -40,7 +40,7 @@ ${data.upcoming.length
+ 
+ ${data.waiting.length
+   ? html`<h2>Waitlists</h2><ul>${data.waiting.map(
+-      (w) => html`<li><a href="/classes/${w.session.id}">${w.session.type.name}</a>, ${formatDateTime(w.session.startsAt)}: number ${w.position}</li>`,
++      (w) => html`<li><a href="/classes/${w.session.id}">${w.session.type.name}</a>, ${formatDateTime(w.session.startsAt)}: ${w.holdExpiresAt ? html`a spot is held for you until ${formatTime(w.holdExpiresAt)}. Open the class to take it` : html`number ${w.position}`}</li>`,
+     )}</ul>`
+   : ""}
+ 
+diff --git a/src/views/classes.ts b/src/views/classes.ts
+index 3e9c68e..43fa370 100644
+--- a/src/views/classes.ts
++++ b/src/views/classes.ts
+@@ -1,4 +1,4 @@
+-import { formatDateTime } from "../clock.ts";
++import { formatDateTime, formatTime } from "../clock.ts";
+ import type { SessionWithType } from "../repos/classes.ts";
+ import type { Availability } from "../services/booking.ts";
+ import type { Booking, User } from "../store.ts";
+@@ -12,6 +12,8 @@ export type ClassPageState = {
+   avail: Availability;
+   myBooking: Booking | undefined;
+   waitPosition: number;
++  /** ISO time the spot held for this member runs out, if one is held. */
++  holdExpiresAt: string | null;
+   credits: number | null;
+ };
+ 
+@@ -23,6 +25,11 @@ function actions(st: ClassPageState, user: User | null): SafeHtml {
+ <form method="post" action="/bookings/${st.myBooking.id}/cancel"><button class="secondary">Cancel my booking</button></form>`;
+   }
+   if (!st.avail.bookable) return html`<p class="muted">${st.avail.reason ?? ""}</p>`;
++  if (st.holdExpiresAt) {
++    return html`<p class="ok">A spot has opened up and it's yours until ${formatTime(st.holdExpiresAt)}. You're not booked in until you take it.</p>
++<form method="post" action="/classes/${id}/book"><button>Take the spot (1 credit)</button></form>
++<form method="post" action="/classes/${id}/waitlist/leave"><button class="secondary">No thanks, leave the waitlist</button></form>`;
++  }
+   if (st.waitPosition > 0) {
+     return html`<p>You're number ${st.waitPosition} on the waitlist.</p>
+ <form method="post" action="/classes/${id}/waitlist/leave"><button class="secondary">Leave the waitlist</button></form>`;
+diff --git a/test/booking.test.ts b/test/booking.test.ts
+index 0656a36..ccb3529 100644
+--- a/test/booking.test.ts
++++ b/test/booking.test.ts
+@@ -5,8 +5,9 @@ import { setNow, today } from "../src/clock.ts";
+ import { findSession } from "../src/repos/classes.ts";
+ import { findActiveBooking, findBooking, spotsTaken } from "../src/repos/bookings.ts";
+ import { balance } from "../src/repos/packs.ts";
++import { db } from "../src/store.ts";
+ import { positionOf } from "../src/repos/waitlist.ts";
+-import { availability, bookClass, cancelBooking, cancelClass, joinWaitlist, recordAttendance } from "../src/services/booking.ts";
++import { availability, bookClass, cancelBooking, cancelClass, holdFor, joinWaitlist, leaveWaitlist, recordAttendance } from "../src/services/booking.ts";
+ 
+ beforeEach(() => freshStudio());
+ 
+@@ -73,12 +74,81 @@ test("late cancellation keeps the credit", () => {
+   assert.equal(balance(1, today()), before);
+ });
+ 
+-test("a freed spot goes to the first person waiting", () => {
++test("a freed spot is held for the first person waiting, not booked", () => {
++  const before = balance(1, today());
+   const result = cancelBooking(2, 5);
+   assert.ok(result.ok);
+-  assert.equal(result.value.promotedUserId, 1);
+-  assert.ok(findActiveBooking(204, 1));
++  assert.equal(result.value.offeredUserId, 1);
++  assert.equal(findActiveBooking(204, 1), undefined);
++  assert.equal(balance(1, today()), before);
++  assert.equal(positionOf(204, 1), 1);
++  assert.equal(holdFor(1, 204), "2026-03-09T09:30:00.000Z");
++});
++
++test("a held spot can't be booked by anyone else, and counts as taken", () => {
++  setNow("2026-03-09T07:30:00Z");
++  cancelBooking(2, 5);
++  const avail = availability(findSession(204)!);
++  assert.equal(avail.full, true);
++  assert.equal(avail.left, 0);
++  assert.equal(spotsTaken(204), 0);
++  db().credits.push({ id: 99, userId: 4, packId: 1, total: 1, remaining: 1, pricePaid: 24, purchasedOn: "2026-03-01", expiresOn: "2026-03-31" });
++  const r = bookClass(4, 204);
++  assert.equal(r.ok, false);
++  if (!r.ok) assert.match(r.error, /full/);
++});
++
++test("the person holding the spot claims it with a credit", () => {
++  cancelBooking(2, 5);
++  const before = balance(1, today());
++  const r = bookClass(1, 204);
++  assert.ok(r.ok);
++  assert.equal(balance(1, today()), before - 1);
+   assert.equal(positionOf(204, 1), 0);
++  assert.equal(holdFor(1, 204), null);
++});
++
++test("a hold that isn't claimed in 2 hours moves to the next person", () => {
++  joinWaitlist(4, 204);
++  cancelBooking(2, 5);
++  setNow("2026-03-09T09:29:00Z");
++  assert.equal(holdFor(1, 204) !== null, true);
++  assert.equal(holdFor(4, 204), null);
++  setNow("2026-03-09T09:31:00Z");
++  assert.equal(availability(findSession(204)!).full, true);
++  assert.equal(positionOf(204, 1), 0);
++  assert.equal(holdFor(4, 204), "2026-03-09T11:31:00.000Z");
++  assert.equal(bookClass(1, 204).ok, false);
++});
++
++test("an expired hold with nobody else waiting frees the spot for anyone", () => {
++  cancelBooking(2, 5);
++  setNow("2026-03-09T09:31:00Z");
++  const avail = availability(findSession(204)!);
++  assert.equal(avail.full, false);
++  assert.equal(bookClass(1, 204).ok, true);
++});
++
++test("leaving the waitlist while holding passes the spot on", () => {
++  joinWaitlist(4, 204);
++  cancelBooking(2, 5);
++  assert.ok(leaveWaitlist(1, 204).ok);
++  assert.ok(holdFor(4, 204));
++});
++
++test("a hold never runs past the booking cutoff", () => {
++  const s = findSession(204)!;
++  const start = new Date(s.startsAt).getTime();
++  setNow(new Date(start - 60 * 60_000).toISOString());
++  cancelBooking(2, 5);
++  assert.equal(holdFor(1, 204), new Date(start - 15 * 60_000).toISOString());
++});
++
++test("no hold is offered once booking has closed", () => {
++  const s = findSession(204)!;
++  setNow(new Date(new Date(s.startsAt).getTime() - 10 * 60_000).toISOString());
++  cancelBooking(2, 5);
++  assert.equal(holdFor(1, 204), null);
+ });
+ 
+ test("cancelling a class refunds everyone and clears the waitlist", () => {

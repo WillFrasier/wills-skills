@@ -1,0 +1,372 @@
+diff --git a/src/routes/admin.ts b/src/routes/admin.ts
+index 6ceb86c..68442a8 100644
+--- a/src/routes/admin.ts
++++ b/src/routes/admin.ts
+@@ -6,6 +6,7 @@ import { findUser, usersWithRole } from "../repos/users.ts";
+ import { waitlistFor } from "../repos/waitlist.ts";
+ import type { Route } from "../router.ts";
+ import { cancelClass } from "../services/booking.ts";
++import { fillNewClass } from "../services/weekly.ts";
+ import { intParam, readForm, redirect, sendHtml, withFlash, type Ctx } from "../http.ts";
+ import type { User } from "../store.ts";
+ import { renderAdmin, renderNewClass, type AdminStats, type NewClassForm } from "../views/admin.ts";
+@@ -74,6 +75,7 @@ async function createClass(ctx: Ctx): Promise<void> {
+     room: input.room,
+     capacity: Number(input.capacity),
+   });
++  fillNewClass(session.id);
+   redirect(ctx.res, withFlash(`/classes/${session.id}`, "Class added to the schedule."));
+ }
+ 
+diff --git a/src/routes/member.ts b/src/routes/member.ts
+index d227a40..5e1cea5 100644
+--- a/src/routes/member.ts
++++ b/src/routes/member.ts
+@@ -1,12 +1,13 @@
+ import { now, today } from "../clock.ts";
+ import { bookingsForUser, findBooking } from "../repos/bookings.ts";
+-import { findSession, type SessionWithType } from "../repos/classes.ts";
++import { findSession, findType, type SessionWithType } from "../repos/classes.ts";
+ import { balance, creditsFor, findPack } from "../repos/packs.ts";
+ import { updateProfile } from "../repos/users.ts";
+ import { positionOf, waitlistForUser } from "../repos/waitlist.ts";
+ import type { Route } from "../router.ts";
+ import { bookClass, cancelBooking, joinWaitlist, leaveWaitlist } from "../services/booking.ts";
+ import { buyPack } from "../services/purchases.ts";
++import { WEEKDAYS, startWeekly, stopWeekly } from "../services/weekly.ts";
+ import { intParam, readForm, redirect, sendHtml, withFlash, type Ctx } from "../http.ts";
+ import type { User } from "../store.ts";
+ import { renderAccount, type AccountData } from "../views/account.ts";
+@@ -34,6 +35,7 @@ function accountData(user: User): AccountData {
+       return session ? [{ session, position: positionOf(w.sessionId, user.id) }] : [];
+     }),
+     credits: creditsFor(user.id).map((credit) => ({ credit, pack: findPack(credit.packId), expired: credit.expiresOn < day })),
++    weekly: (user.weekly ?? []).map((w) => ({ id: w.id, label: `${findType(w.typeId)?.name ?? "Class"}, every ${WEEKDAYS[w.weekday]} at ${w.time}` })),
+   };
+ }
+ 
+@@ -104,6 +106,25 @@ function buy(ctx: Ctx): void {
+   redirect(ctx.res, withFlash("/account", `Thanks! ${plural(c.total, "credit")} added for ${money(c.pricePaid)}.`));
+ }
+ 
++function weekly(ctx: Ctx): void {
++  const user = signedIn(ctx);
++  const id = intParam(ctx.params.id);
++  if (id === null) return notFound(ctx);
++  const result = startWeekly(user.id, id);
++  if (!result.ok) return redirect(ctx.res, withFlash(`/classes/${id}`, result.error));
++  const { series, booked, waiting } = result.value;
++  const extra = waiting ? ` On the waitlist for ${plural(waiting, "full week")}.` : "";
++  redirect(ctx.res, withFlash("/account", `You're booked in every ${WEEKDAYS[series.weekday]} at ${series.time}: ${plural(booked, "class", "classes")} so far.${extra}`));
++}
++
++function stopSeries(ctx: Ctx): void {
++  const user = signedIn(ctx);
++  const id = intParam(ctx.params.id);
++  if (id === null) return notFound(ctx);
++  const result = stopWeekly(user.id, id);
++  redirect(ctx.res, withFlash("/account", result.ok ? `Weekly booking stopped. ${plural(result.value, "upcoming class", "upcoming classes")} cancelled.` : result.error));
++}
++
+ const anyone: User["role"][] = [];
+ 
+ export const memberRoutes: Route[] = [
+@@ -114,4 +135,6 @@ export const memberRoutes: Route[] = [
+   { method: "POST", path: "/classes/:id/waitlist/leave", roles: anyone, handler: leave },
+   { method: "POST", path: "/bookings/:id/cancel", roles: anyone, handler: cancel },
+   { method: "POST", path: "/packs/:id/buy", roles: anyone, handler: buy },
++  { method: "POST", path: "/classes/:id/weekly", roles: anyone, handler: weekly },
++  { method: "POST", path: "/account/weekly/:id/stop", roles: anyone, handler: stopSeries },
+ ];
+diff --git a/src/services/weekly.ts b/src/services/weekly.ts
+new file mode 100644
+index 0000000..96bb775
+--- /dev/null
++++ b/src/services/weekly.ts
+@@ -0,0 +1,97 @@
++import { formatTime, now, today } from "../clock.ts";
++import { bookingsForUser, findActiveBooking } from "../repos/bookings.ts";
++import { findSession, sessionsBetween, type SessionWithType } from "../repos/classes.ts";
++import { balance } from "../repos/packs.ts";
++import { findUser } from "../repos/users.ts";
++import { positionOf, removeFromWaitlist } from "../repos/waitlist.ts";
++import { db, type User, type WeeklyBooking } from "../store.ts";
++import { availability, bookClass, cancelBooking, joinWaitlist } from "./booking.ts";
++import { fail, ok, type Result } from "./result.ts";
++
++export const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
++
++export function weekdayOf(s: SessionWithType): number {
++  return new Date(s.startsAt).getUTCDay();
++}
++
++export function inSeries(series: WeeklyBooking, s: SessionWithType): boolean {
++  return s.typeId === series.typeId && weekdayOf(s) === series.weekday && formatTime(s.startsAt) === series.time;
++}
++
++/** The member's series that the class belongs to, if any. */
++export function seriesFor(user: User | null, s: SessionWithType): WeeklyBooking | undefined {
++  return user?.weekly?.find((w) => inSeries(w, s));
++}
++
++export type FillOutcome = { booked: number; waiting: number };
++
++/**
++ * Books the member into every upcoming class of the series they aren't already in. A full class puts them on the
++ * waitlist. A week they cancelled themselves is left alone. Each booking spends a credit as usual; when the credits
++ * run out the rest are skipped.
++ */
++function fill(user: User, series: WeeklyBooking, sessions: SessionWithType[]): FillOutcome {
++  const out = { booked: 0, waiting: 0 };
++  const touched = new Set(bookingsForUser(user.id).map((b) => b.sessionId));
++  for (const s of sessions) {
++    if (!inSeries(series, s) || touched.has(s.id) || positionOf(s.id, user.id) > 0) continue;
++    const avail = availability(s);
++    if (!avail.bookable) continue;
++    if (avail.full) {
++      if (joinWaitlist(user.id, s.id).ok) out.waiting++;
++      continue;
++    }
++    const booked = bookClass(user.id, s.id);
++    if (!booked.ok) break;
++    series.bookingIds.push(booked.value.id);
++    out.booked++;
++  }
++  return out;
++}
++
++function upcoming(): SessionWithType[] {
++  return sessionsBetween(today(), "9999-12-31").filter((s) => !s.cancelled && new Date(s.startsAt) > now());
++}
++
++export function startWeekly(userId: number, sessionId: number): Result<{ series: WeeklyBooking } & FillOutcome> {
++  const user = findUser(userId);
++  const session = findSession(sessionId);
++  if (!user || !session || session.cancelled) return fail("That class can't be booked every week.");
++  if (seriesFor(user, session)) return fail("You're already booked into this class every week.");
++  if (balance(userId, today()) === 0) return fail("You don't have any class credits left. Buy a pack to book every week.");
++  const weekly = (user.weekly ??= []);
++  const series: WeeklyBooking = {
++    id: weekly.reduce((m, w) => Math.max(m, w.id), 0) + 1,
++    typeId: session.typeId,
++    weekday: weekdayOf(session),
++    time: formatTime(session.startsAt),
++    bookingIds: [],
++  };
++  weekly.push(series);
++  return ok({ series, ...fill(user, series, upcoming()) });
++}
++
++/** A class was added to the schedule: book everyone whose series it belongs to. */
++export function fillNewClass(sessionId: number): void {
++  const session = findSession(sessionId);
++  if (!session) return;
++  for (const user of db().users) {
++    const series = seriesFor(user, session);
++    if (series) fill(user, series, [session]);
++  }
++}
++
++/** Ends a series: its upcoming bookings are cancelled (credits back under the usual rules) and its waitlist places dropped. */
++export function stopWeekly(userId: number, seriesId: number): Result<number> {
++  const user = findUser(userId);
++  const series = user?.weekly?.find((w) => w.id === seriesId);
++  if (!user?.weekly || !series) return fail("We couldn't find that weekly booking.");
++  let cancelled = 0;
++  for (const s of upcoming().filter((x) => inSeries(series, x))) {
++    const b = findActiveBooking(s.id, userId);
++    if (b && series.bookingIds.includes(b.id) && cancelBooking(userId, b.id).ok) cancelled++;
++    removeFromWaitlist(s.id, userId);
++  }
++  user.weekly = user.weekly.filter((w) => w !== series);
++  return ok(cancelled);
++}
+diff --git a/src/store.ts b/src/store.ts
+index 0c5903d..dc91ca2 100644
+--- a/src/store.ts
++++ b/src/store.ts
+@@ -10,6 +10,19 @@ export type User = {
+   bio?: string;
+   notes?: string;
+   joinedOn: string;
++  /** Standing weekly bookings: the same class type, weekday and start time every week. */
++  weekly?: WeeklyBooking[];
++};
++
++export type WeeklyBooking = {
++  id: number;
++  typeId: number;
++  /** 0 = Sunday, as Date.getUTCDay(). */
++  weekday: number;
++  /** HH:MM, UTC like every class time. */
++  time: string;
++  /** Bookings this series made, so stopping it can cancel them. */
++  bookingIds: number[];
+ };
+ 
+ export type ClassType = {
+diff --git a/src/views/account.ts b/src/views/account.ts
+index 1970f40..053a793 100644
+--- a/src/views/account.ts
++++ b/src/views/account.ts
+@@ -11,6 +11,7 @@ export type AccountData = {
+   past: { booking: Booking; session: SessionWithType }[];
+   waiting: { session: SessionWithType; position: number }[];
+   credits: { credit: Credit; pack: Pack | undefined; expired: boolean }[];
++  weekly: { id: number; label: string }[];
+ };
+ 
+ const STATUS_LABEL: Record<Booking["status"], string> = {
+@@ -38,6 +39,13 @@ ${data.upcoming.length
+     )}</ul>`
+   : html`<p class="empty">No upcoming classes. <a href="/schedule">Book one</a>.</p>`}
+ 
++${data.weekly.length
++  ? html`<h2>Every week</h2><ul>${data.weekly.map(
++      (w) => html`<li>${w.label}
++<form class="inline" method="post" action="/account/weekly/${w.id}/stop"><button class="link">Stop</button></form></li>`,
++    )}</ul>`
++  : ""}
++
+ ${data.waiting.length
+   ? html`<h2>Waitlists</h2><ul>${data.waiting.map(
+       (w) => html`<li><a href="/classes/${w.session.id}">${w.session.type.name}</a>, ${formatDateTime(w.session.startsAt)}: number ${w.position}</li>`,
+diff --git a/src/views/classes.ts b/src/views/classes.ts
+index 3e9c68e..7aab039 100644
+--- a/src/views/classes.ts
++++ b/src/views/classes.ts
+@@ -1,7 +1,8 @@
+-import { formatDateTime } from "../clock.ts";
++import { formatDateTime, formatTime } from "../clock.ts";
+ import type { SessionWithType } from "../repos/classes.ts";
+ import type { Availability } from "../services/booking.ts";
+ import type { Booking, User } from "../store.ts";
++import { WEEKDAYS } from "../services/weekly.ts";
+ import { html, type SafeHtml } from "./html.ts";
+ import { levelLabel, plural } from "./format.ts";
+ import { layout } from "./layout.ts";
+@@ -15,6 +16,15 @@ export type ClassPageState = {
+   credits: number | null;
+ };
+ 
++/** Booking a class every week; starting a series twice is refused by the route. */
++function weeklyActions(st: ClassPageState, user: User | null): SafeHtml | string {
++  const s = st.session;
++  if (!user || s.cancelled) return "";
++  const day = WEEKDAYS[new Date(s.startsAt).getUTCDay()];
++  return html`<form method="post" action="/classes/${s.id}/weekly"><button class="secondary">Book every ${day}</button></form>
++<p class="muted">Books you into ${s.type.name} every ${day} at ${formatTime(s.startsAt)}, one credit a week, as classes go on the schedule.</p>`;
++}
++
+ function actions(st: ClassPageState, user: User | null): SafeHtml {
+   const id = st.session.id;
+   if (!user) return html`<p><a href="/login?as=1">Sign in</a> to book.</p>`;
+@@ -51,6 +61,7 @@ ${s.cancelled ? html`<p class="tag cancelled">Cancelled</p>` : ""}
+ <dt>Spots</dt><dd>${st.avail.left} of ${s.capacity} left${st.avail.waiting ? html` &middot; ${plural(st.avail.waiting, "person", "people")} waiting` : ""}</dd>
+ </dl>
+ ${actions(st, user)}
++${weeklyActions(st, user)}
+ </article>`,
+   });
+ }
+diff --git a/test/weekly.test.ts b/test/weekly.test.ts
+new file mode 100644
+index 0000000..7fc96fa
+--- /dev/null
++++ b/test/weekly.test.ts
+@@ -0,0 +1,95 @@
++import { beforeEach, test } from "node:test";
++import assert from "node:assert/strict";
++import { freshStudio, get, post, signInAs, startServer } from "./helpers.ts";
++import { findActiveBooking } from "../src/repos/bookings.ts";
++import { createSession } from "../src/repos/classes.ts";
++import { balance } from "../src/repos/packs.ts";
++import { findUser } from "../src/repos/users.ts";
++import { positionOf } from "../src/repos/waitlist.ts";
++import { cancelBooking } from "../src/services/booking.ts";
++import { buyPack } from "../src/services/purchases.ts";
++import { fillNewClass, startWeekly, stopWeekly } from "../src/services/weekly.ts";
++
++beforeEach(() => freshStudio());
++
++function addStrength(startsAt: string) {
++  const s = createSession({ typeId: 3, instructorId: 3, startsAt, room: "Room A", capacity: 14 });
++  fillNewClass(s.id);
++  return s.id;
++}
++
++test("booking weekly books every upcoming class of the series, one credit each", () => {
++  const r = startWeekly(1, 208);
++  assert.ok(r.ok);
++  assert.equal(r.value.booked, 2);
++  assert.equal(findActiveBooking(208, 1)?.creditId, 2); // drop-in expires first
++  assert.equal(findActiveBooking(304, 1)?.creditId, 1);
++  assert.equal(balance(1, "2026-03-09"), 6);
++});
++
++test("a class added later in the series is booked; other days and times aren't", () => {
++  assert.ok(startWeekly(1, 208).ok);
++  const same = addStrength("2026-03-28T10:00:00Z");
++  const later = addStrength("2026-03-28T17:00:00Z");
++  const sunday = addStrength("2026-03-22T10:00:00Z");
++  assert.ok(findActiveBooking(same, 1));
++  assert.equal(findActiveBooking(later, 1), undefined);
++  assert.equal(findActiveBooking(sunday, 1), undefined);
++});
++
++test("no weekly booking without credits", () => {
++  const r = startWeekly(2, 208);
++  assert.equal(r.ok, false);
++  const elias = findUser(2);
++  assert.ok(elias);
++  assert.ok(buyPack(elias, 3).ok);
++  addStrength("2026-03-28T10:00:00Z");
++  assert.equal(elias.weekly, undefined);
++});
++
++test("a full week goes on the waitlist and the weeks with room are booked", () => {
++  const desmond = findUser(4);
++  assert.ok(desmond);
++  assert.ok(buyPack(desmond, 3).ok);
++  const r = startWeekly(4, 204);
++  assert.ok(r.ok);
++  assert.equal(r.value.waiting, 1);
++  assert.equal(positionOf(204, 4), 2);
++  assert.ok(findActiveBooking(302, 4));
++});
++
++test("a week the member cancelled isn't booked again", () => {
++  assert.ok(startWeekly(1, 208).ok);
++  const b = findActiveBooking(304, 1);
++  assert.ok(b);
++  assert.ok(cancelBooking(1, b.id).ok);
++  const next = addStrength("2026-03-28T10:00:00Z");
++  assert.equal(findActiveBooking(304, 1), undefined);
++  assert.ok(findActiveBooking(next, 1));
++});
++
++test("stopping the series cancels its bookings with the credits back", () => {
++  const r = startWeekly(1, 208);
++  assert.ok(r.ok);
++  const stopped = stopWeekly(1, r.value.series.id);
++  assert.ok(stopped.ok);
++  assert.equal(stopped.value, 2);
++  assert.equal(balance(1, "2026-03-09"), 8);
++  const next = addStrength("2026-03-28T10:00:00Z");
++  assert.equal(findActiveBooking(next, 1), undefined);
++});
++
++test("the class page offers weekly booking and the account page lists it", async () => {
++  const { url, server } = await startServer();
++  try {
++    const noor = await signInAs(url, 1);
++    assert.match(await (await get(url, "/classes/208", noor)).text(), /Book every Saturday/);
++    const res = await post(url, "/classes/208/weekly", noor);
++    assert.equal(res.status, 303);
++    const account = await (await get(url, "/account", noor)).text();
++    assert.match(account, /Strength Circuit, every Saturday at 10:00/);
++    assert.ok(findActiveBooking(304, 1));
++  } finally {
++    server.close();
++  }
++});

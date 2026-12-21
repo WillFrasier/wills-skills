@@ -1,0 +1,607 @@
+diff --git a/README.md b/README.md
+index 8b58ece..17b52de 100644
+--- a/README.md
++++ b/README.md
+@@ -48,4 +48,5 @@ Sign in as a demo user with `/login?as=<id>`:
+ - Cancelling 12 hours or more before the start refunds the credit. A later cancellation keeps it.
+ - When a spot frees up, the first person on the waitlist is booked in.
+ - If the studio cancels a class, everyone booked gets their credit back.
++- "Book every week" repeats a class slot (same type, weekday and start time). Each week is booked up to 14 days ahead and costs one credit then; it is skipped when credits run out, and joins the waitlist if full. A week you cancel stays cancelled. Up to 3 per member. Stopping cancels and refunds upcoming weeks, except ones inside 12 hours.
+ - New members (joined in the last 30 days) get 10% off their first regular pack. The intro week can be bought once.
+diff --git a/src/repos/bookings.ts b/src/repos/bookings.ts
+index 45e4fb2..326a873 100644
+--- a/src/repos/bookings.ts
++++ b/src/repos/bookings.ts
+@@ -17,13 +17,18 @@ export function bookingsForUser(userId: number): Booking[] {
+   return db().bookings.filter((b) => b.userId === userId);
+ }
+ 
++/** Any booking for this member and class, including cancelled ones. */
++export function hasBookingEver(sessionId: number, userId: number): boolean {
++  return db().bookings.some((b) => b.sessionId === sessionId && b.userId === userId);
++}
++
+ export function findActiveBooking(sessionId: number, userId: number): Booking | undefined {
+   return activeBookings(sessionId).find((b) => b.userId === userId);
+ }
+ 
+-export function insertBooking(sessionId: number, userId: number, creditId: number | null, createdAt: string): Booking {
++export function insertBooking(sessionId: number, userId: number, creditId: number | null, createdAt: string, standingId?: number): Booking {
+   const rows = db().bookings;
+-  const row: Booking = { id: nextId(rows), sessionId, userId, status: "booked", creditId, createdAt };
++  const row: Booking = { id: nextId(rows), sessionId, userId, status: "booked", creditId, createdAt, ...(standingId === undefined ? {} : { standingId }) };
+   rows.push(row);
+   return row;
+ }
+diff --git a/src/repos/standing.ts b/src/repos/standing.ts
+new file mode 100644
+index 0000000..3f26c93
+--- /dev/null
++++ b/src/repos/standing.ts
+@@ -0,0 +1,25 @@
++import { db, nextId, type StandingBooking } from "../store.ts";
++
++export function findStanding(id: number): StandingBooking | undefined {
++  return db().standing.find((s) => s.id === id);
++}
++
++export function activeStandingFor(userId: number): StandingBooking[] {
++  return db().standing.filter((s) => s.userId === userId && s.active);
++}
++
++export function allActiveStanding(): StandingBooking[] {
++  return db().standing.filter((s) => s.active);
++}
++
++export function insertStanding(input: Omit<StandingBooking, "id" | "active">): StandingBooking {
++  const rows = db().standing;
++  const row: StandingBooking = { id: nextId(rows), active: true, ...input };
++  rows.push(row);
++  return row;
++}
++
++export function endStanding(id: number): void {
++  const s = findStanding(id);
++  if (s) s.active = false;
++}
+diff --git a/src/routes/admin.ts b/src/routes/admin.ts
+index 6ceb86c..468fe42 100644
+--- a/src/routes/admin.ts
++++ b/src/routes/admin.ts
+@@ -6,6 +6,7 @@ import { findUser, usersWithRole } from "../repos/users.ts";
+ import { waitlistFor } from "../repos/waitlist.ts";
+ import type { Route } from "../router.ts";
+ import { cancelClass } from "../services/booking.ts";
++import { fillAllStanding } from "../services/standing.ts";
+ import { intParam, readForm, redirect, sendHtml, withFlash, type Ctx } from "../http.ts";
+ import type { User } from "../store.ts";
+ import { renderAdmin, renderNewClass, type AdminStats, type NewClassForm } from "../views/admin.ts";
+@@ -74,6 +75,7 @@ async function createClass(ctx: Ctx): Promise<void> {
+     room: input.room,
+     capacity: Number(input.capacity),
+   });
++  fillAllStanding(); // regulars get first pick of the new class
+   redirect(ctx.res, withFlash(`/classes/${session.id}`, "Class added to the schedule."));
+ }
+ 
+diff --git a/src/routes/member.ts b/src/routes/member.ts
+index d227a40..d3ca0b8 100644
+--- a/src/routes/member.ts
++++ b/src/routes/member.ts
+@@ -2,10 +2,13 @@ import { now, today } from "../clock.ts";
+ import { bookingsForUser, findBooking } from "../repos/bookings.ts";
+ import { findSession, type SessionWithType } from "../repos/classes.ts";
+ import { balance, creditsFor, findPack } from "../repos/packs.ts";
++import { activeStandingFor } from "../repos/standing.ts";
++import { findType } from "../repos/classes.ts";
+ import { updateProfile } from "../repos/users.ts";
+ import { positionOf, waitlistForUser } from "../repos/waitlist.ts";
+ import type { Route } from "../router.ts";
+ import { bookClass, cancelBooking, joinWaitlist, leaveWaitlist } from "../services/booking.ts";
++import { repeatWeekly, stopRepeat } from "../services/standing.ts";
+ import { buyPack } from "../services/purchases.ts";
+ import { intParam, readForm, redirect, sendHtml, withFlash, type Ctx } from "../http.ts";
+ import type { User } from "../store.ts";
+@@ -33,6 +36,10 @@ function accountData(user: User): AccountData {
+       const session = findSession(w.sessionId);
+       return session ? [{ session, position: positionOf(w.sessionId, user.id) }] : [];
+     }),
++    standing: activeStandingFor(user.id).flatMap((st) => {
++      const type = findType(st.typeId);
++      return type ? [{ standing: st, type }] : [];
++    }),
+     credits: creditsFor(user.id).map((credit) => ({ credit, pack: findPack(credit.packId), expired: credit.expiresOn < day })),
+   };
+ }
+@@ -62,6 +69,29 @@ function book(ctx: Ctx): void {
+   redirect(ctx.res, withFlash(`/classes/${id}`, result.ok ? "You're booked in. See you there!" : result.error));
+ }
+ 
++function repeat(ctx: Ctx): void {
++  const user = signedIn(ctx);
++  const id = intParam(ctx.params.id);
++  if (id === null) return notFound(ctx);
++  const result = repeatWeekly(user.id, id);
++  if (!result.ok) return redirect(ctx.res, withFlash(`/classes/${id}`, result.error));
++  const { booked, waitlisted } = result.value;
++  const extra = waitlisted ? ` ${plural(waitlisted, "later class", "later classes")} full, so you're on the waitlist.` : "";
++  redirect(ctx.res, withFlash(`/classes/${id}`, `Done. You're booked every week (${plural(booked, "class", "classes")} booked so far, one credit each).${extra}`));
++}
++
++function stopWeekly(ctx: Ctx): void {
++  const user = signedIn(ctx);
++  const id = intParam(ctx.params.id);
++  const result = id === null ? undefined : stopRepeat(user.id, id);
++  if (!result) return notFound(ctx, "We couldn't find that weekly booking.");
++  if (!result.ok) return redirect(ctx.res, withFlash("/account", result.error));
++  const { cancelled, kept } = result.value;
++  const msg = `Weekly booking stopped. ${plural(cancelled, "upcoming class", "upcoming classes")} cancelled and refunded.` +
++    (kept ? ` ${plural(kept, "class")} less than 12 hours away stay booked; cancel them yourself if you can't make it.` : "");
++  redirect(ctx.res, withFlash("/account", msg));
++}
++
+ function waitlist(ctx: Ctx): void {
+   const user = signedIn(ctx);
+   const id = intParam(ctx.params.id);
+@@ -110,6 +140,8 @@ export const memberRoutes: Route[] = [
+   { method: "GET", path: "/account", roles: anyone, handler: account },
+   { method: "POST", path: "/account", roles: anyone, handler: saveAccount },
+   { method: "POST", path: "/classes/:id/book", roles: anyone, handler: book },
++  { method: "POST", path: "/classes/:id/repeat", roles: anyone, handler: repeat },
++  { method: "POST", path: "/standing/:id/stop", roles: anyone, handler: stopWeekly },
+   { method: "POST", path: "/classes/:id/waitlist", roles: anyone, handler: waitlist },
+   { method: "POST", path: "/classes/:id/waitlist/leave", roles: anyone, handler: leave },
+   { method: "POST", path: "/bookings/:id/cancel", roles: anyone, handler: cancel },
+diff --git a/src/routes/public.ts b/src/routes/public.ts
+index a217692..592e942 100644
+--- a/src/routes/public.ts
++++ b/src/routes/public.ts
+@@ -8,6 +8,8 @@ import { balance, listPacks } from "../repos/packs.ts";
+ import { findUser } from "../repos/users.ts";
+ import { positionOf } from "../repos/waitlist.ts";
+ import type { Route } from "../router.ts";
++import { activeStandingFor } from "../repos/standing.ts";
++import { matches } from "../services/standing.ts";
+ import { availability } from "../services/booking.ts";
+ import { priceFor } from "../services/purchases.ts";
+ import { creditsFor } from "../repos/packs.ts";
+@@ -64,6 +66,7 @@ function classPage(ctx: Ctx): void {
+         myBooking: user ? findActiveBooking(session.id, user.id) : undefined,
+         waitPosition: user ? positionOf(session.id, user.id) : 0,
+         credits: user ? balance(user.id, today()) : null,
++        repeating: user ? activeStandingFor(user.id).some((s) => matches(s, session)) : false,
+       },
+       user,
+       ctx.url.searchParams.get("flash"),
+diff --git a/src/seed.ts b/src/seed.ts
+index 4f241fd..4365bc3 100644
+--- a/src/seed.ts
++++ b/src/seed.ts
+@@ -54,6 +54,7 @@ export function seed(): Tables {
+       { id: 7, sessionId: 203, userId: 1, status: "cancelled", creditId: 1, createdAt: "2026-03-04T12:00:00Z" },
+     ],
+     waitlist: [{ id: 1, sessionId: 204, userId: 1, createdAt: "2026-03-07T09:20:00Z" }],
++    standing: [],
+     packs: [
+       { id: 1, name: "Drop-in", credits: 1, price: 24.0, validDays: 30, introOnly: false },
+       { id: 2, name: "Intro week", credits: 3, price: 29.99, validDays: 7, introOnly: true },
+diff --git a/src/server.ts b/src/server.ts
+index 07f0df4..6667a80 100644
+--- a/src/server.ts
++++ b/src/server.ts
+@@ -7,6 +7,7 @@ import { Router } from "./router.ts";
+ import { adminRoutes } from "./routes/admin.ts";
+ import { memberRoutes } from "./routes/member.ts";
+ import { notFound, publicRoutes } from "./routes/public.ts";
++import { fillAllStanding } from "./services/standing.ts";
+ import { teachRoutes } from "./routes/teach.ts";
+ import { messagePage } from "./views/layout.ts";
+ 
+@@ -16,6 +17,7 @@ export async function handle(req: IncomingMessage, res: ServerResponse): Promise
+   const url = new URL(req.url ?? "/", "http://localhost");
+   const ctx: Ctx = { req, res, url, params: {}, user: currentUser(req) };
+ 
++  fillAllStanding(); // no scheduler: keep weekly bookings topped up as the horizon moves
+   const match = router.match(req.method ?? "GET", url.pathname);
+   if (!match) {
+     if (router.hasPath(url.pathname)) return sendHtml(res, 405, messagePage("Not allowed", "That action isn't available here.", ctx.user));
+diff --git a/src/services/booking.ts b/src/services/booking.ts
+index e2fcc43..27c7744 100644
+--- a/src/services/booking.ts
++++ b/src/services/booking.ts
+@@ -32,7 +32,7 @@ export function availability(s: SessionWithType): Availability {
+   return { taken, left, full: left === 0, waiting, bookable: !reason, reason };
+ }
+ 
+-export function bookClass(userId: number, sessionId: number): Result<Booking> {
++export function bookClass(userId: number, sessionId: number, standingId?: number): Result<Booking> {
+   const session = findSession(sessionId);
+   if (!session) return fail("That class doesn't exist.");
+   const avail = availability(session);
+@@ -44,7 +44,7 @@ export function bookClass(userId: number, sessionId: number): Result<Booking> {
+   if (!credit) return fail("You don't have any class credits left. Buy a pack to book.");
+ 
+   removeFromWaitlist(sessionId, userId);
+-  return ok(insertBooking(sessionId, userId, credit.id, now().toISOString()));
++  return ok(insertBooking(sessionId, userId, credit.id, now().toISOString(), standingId));
+ }
+ 
+ export function joinWaitlist(userId: number, sessionId: number): Result<number> {
+@@ -67,7 +67,7 @@ export type CancelOutcome = { refunded: boolean; late: boolean; promotedUserId:
+ 
+ export function cancelBooking(userId: number, bookingId: number): Result<CancelOutcome> {
+   const booking = findBooking(bookingId);
+-  if (!booking || booking.status !== "booked") return fail("That booking can't be cancelled.");
++  if (!booking || booking.userId !== userId || booking.status !== "booked") return fail("That booking can't be cancelled.");
+   const session = findSession(booking.sessionId);
+   if (!session) return fail("That class doesn't exist.");
+ 
+diff --git a/src/services/standing.ts b/src/services/standing.ts
+new file mode 100644
+index 0000000..1c8346d
+--- /dev/null
++++ b/src/services/standing.ts
+@@ -0,0 +1,97 @@
++import { addDays, hoursBetween, now, today } from "../clock.ts";
++import { activeBookings, bookingsForUser, findActiveBooking, hasBookingEver } from "../repos/bookings.ts";
++import { findSession, sessionsBetween, type SessionWithType } from "../repos/classes.ts";
++import { activeStandingFor, allActiveStanding, endStanding, findStanding, insertStanding } from "../repos/standing.ts";
++import { positionOf } from "../repos/waitlist.ts";
++import type { StandingBooking } from "../store.ts";
++import { availability, bookClass, cancelBooking, joinWaitlist, LATE_CANCEL_HOURS } from "./booking.ts";
++import { fail, ok, type Result } from "./result.ts";
++
++/** Each member can repeat at most this many class slots. */
++export const MAX_STANDING = 3;
++
++/** Weekly bookings are made (and credits spent) this many days ahead, never further. */
++export const STANDING_HORIZON_DAYS = 14;
++
++const slotOf = (s: SessionWithType) => ({ typeId: s.typeId, weekday: new Date(s.startsAt).getUTCDay(), time: s.startsAt.slice(11, 16) });
++
++export function matches(st: StandingBooking, s: SessionWithType): boolean {
++  const slot = slotOf(s);
++  return slot.typeId === st.typeId && slot.weekday === st.weekday && slot.time === st.time;
++}
++
++export type RepeatOutcome = { standing: StandingBooking; booked: number; waitlisted: number };
++
++/** Starts repeating the member's booking for this class every week, booking this one now. */
++export function repeatWeekly(userId: number, sessionId: number): Result<RepeatOutcome> {
++  const session = findSession(sessionId);
++  if (!session) return fail("That class doesn't exist.");
++  const slot = slotOf(session);
++  const mine = activeStandingFor(userId);
++  if (mine.some((s) => matches(s, session))) return fail("You already book this class every week.");
++  if (mine.length >= MAX_STANDING) return fail(`You can repeat up to ${MAX_STANDING} classes every week. Stop one first.`);
++
++  const avail = availability(session);
++  if (!avail.bookable) return fail(avail.reason ?? "This class can't be booked.");
++  const already = activeBookings(sessionId).some((b) => b.userId === userId);
++  if (!already) {
++    // Full class, no credits etc. all fail here, before anything is created.
++    const first = bookClass(userId, sessionId);
++    if (!first.ok) return fail(first.error);
++  }
++  const standing = insertStanding({ userId, ...slot, createdAt: now().toISOString() });
++  const current = findActiveBooking(sessionId, userId);
++  if (current) current.standingId = standing.id;
++  const fill = fillStanding(standing);
++  return ok({ standing, booked: fill.booked + (already ? 0 : 1), waitlisted: fill.waitlisted });
++}
++
++/**
++ * Books the member into upcoming matching classes within the horizon. Skips classes they already
++ * booked, cancelled or are waiting on, and stops quietly when their credits run out.
++ */
++export function fillStanding(st: StandingBooking): { booked: number; waitlisted: number } {
++  let booked = 0;
++  let waitlisted = 0;
++  const day = today();
++  const horizon = new Date(now().getTime() + STANDING_HORIZON_DAYS * 86_400_000);
++  for (const s of sessionsBetween(day, addDays(day, STANDING_HORIZON_DAYS + 2))) {
++    if (!matches(st, s) || new Date(s.startsAt) <= now() || new Date(s.startsAt) > horizon) continue;
++    if (s.cancelled || !availability(s).bookable) continue;
++    // A booking the member cancelled themselves stays cancelled.
++    if (hasBookingEver(s.id, st.userId) || positionOf(s.id, st.userId) > 0) continue;
++    if (availability(s).full) {
++      if (joinWaitlist(st.userId, s.id).ok) waitlisted++;
++      continue;
++    }
++    const result = bookClass(st.userId, s.id, st.id);
++    if (result.ok) booked++;
++    else break; // out of credits
++  }
++  return { booked, waitlisted };
++}
++
++/** Tops up every member's weekly bookings. Safe to call as often as you like. */
++export function fillAllStanding(): void {
++  for (const st of allActiveStanding()) fillStanding(st);
++}
++
++/**
++ * Stops a weekly booking. Upcoming bookings it made are cancelled and refunded, except ones inside
++ * the late-cancel window, which stay booked so nobody loses a credit by surprise.
++ */
++export function stopRepeat(userId: number, standingId: number): Result<{ cancelled: number; kept: number }> {
++  const st = findStanding(standingId);
++  if (!st || st.userId !== userId || !st.active) return fail("We couldn't find that weekly booking.");
++  endStanding(st.id);
++  let cancelled = 0;
++  let kept = 0;
++  for (const b of bookingsForUser(userId)) {
++    if (b.standingId !== st.id || b.status !== "booked") continue;
++    const session = findSession(b.sessionId);
++    if (!session || hoursBetween(now(), new Date(session.startsAt)) <= 0) continue;
++    if (hoursBetween(now(), new Date(session.startsAt)) < LATE_CANCEL_HOURS) kept++;
++    else if (cancelBooking(userId, b.id).ok) cancelled++;
++  }
++  return ok({ cancelled, kept });
++}
+diff --git a/src/store.ts b/src/store.ts
+index 0c5903d..022d74e 100644
+--- a/src/store.ts
++++ b/src/store.ts
+@@ -39,6 +39,19 @@ export type Booking = {
+   status: BookingStatus;
+   creditId: number | null;
+   createdAt: string;
++  /** Set when a weekly standing booking made this booking. */
++  standingId?: number;
++};
++
++/** "Every week": a member's repeat booking for one class slot (type + weekday + start time, UTC). */
++export type StandingBooking = {
++  id: number;
++  userId: number;
++  typeId: number;
++  weekday: number;
++  time: string;
++  active: boolean;
++  createdAt: string;
+ };
+ 
+ export type WaitlistEntry = {
+@@ -74,6 +87,7 @@ export type Tables = {
+   sessions: ClassSession[];
+   bookings: Booking[];
+   waitlist: WaitlistEntry[];
++  standing: StandingBooking[];
+   packs: Pack[];
+   credits: Credit[];
+ };
+diff --git a/src/views/account.ts b/src/views/account.ts
+index 1970f40..d2f253c 100644
+--- a/src/views/account.ts
++++ b/src/views/account.ts
+@@ -1,6 +1,6 @@
+ import { formatDateTime, formatDay } from "../clock.ts";
+ import type { SessionWithType } from "../repos/classes.ts";
+-import type { Booking, Credit, Pack, User } from "../store.ts";
++import type { Booking, ClassType, Credit, Pack, StandingBooking, User } from "../store.ts";
+ import { html } from "./html.ts";
+ import { money } from "./format.ts";
+ import { layout } from "./layout.ts";
+@@ -10,9 +10,12 @@ export type AccountData = {
+   upcoming: { booking: Booking; session: SessionWithType }[];
+   past: { booking: Booking; session: SessionWithType }[];
+   waiting: { session: SessionWithType; position: number }[];
++  standing: { standing: StandingBooking; type: ClassType }[];
+   credits: { credit: Credit; pack: Pack | undefined; expired: boolean }[];
+ };
+ 
++const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
++
+ const STATUS_LABEL: Record<Booking["status"], string> = {
+   booked: "Booked",
+   cancelled: "Cancelled",
+@@ -38,6 +41,14 @@ ${data.upcoming.length
+     )}</ul>`
+   : html`<p class="empty">No upcoming classes. <a href="/schedule">Book one</a>.</p>`}
+ 
++${data.standing.length
++  ? html`<h2>Every week</h2><ul>${data.standing.map(
++      ({ standing, type }) => html`<li>${type.name}, every ${WEEKDAYS[standing.weekday]} at ${standing.time}
++<form class="inline" method="post" action="/standing/${standing.id}/stop"><button class="link">Stop repeating</button></form>
++</li>`,
++    )}</ul><p class="muted">One credit is used when each class is booked, up to two weeks ahead. If you're out of credits, we skip it.</p>`
++  : ""}
++
+ ${data.waiting.length
+   ? html`<h2>Waitlists</h2><ul>${data.waiting.map(
+       (w) => html`<li><a href="/classes/${w.session.id}">${w.session.type.name}</a>, ${formatDateTime(w.session.startsAt)}: number ${w.position}</li>`,
+diff --git a/src/views/classes.ts b/src/views/classes.ts
+index 3e9c68e..6a68488 100644
+--- a/src/views/classes.ts
++++ b/src/views/classes.ts
+@@ -13,14 +13,16 @@ export type ClassPageState = {
+   myBooking: Booking | undefined;
+   waitPosition: number;
+   credits: number | null;
++  repeating: boolean;
+ };
+ 
+ function actions(st: ClassPageState, user: User | null): SafeHtml {
+   const id = st.session.id;
+   if (!user) return html`<p><a href="/login?as=1">Sign in</a> to book.</p>`;
+   if (st.myBooking) {
+-    return html`<p class="ok">You're booked in.</p>
+-<form method="post" action="/bookings/${st.myBooking.id}/cancel"><button class="secondary">Cancel my booking</button></form>`;
++    return html`<p class="ok">You're booked in.${st.repeating ? " Repeats every week." : ""}</p>
++<form method="post" action="/bookings/${st.myBooking.id}/cancel"><button class="secondary">Cancel my booking</button></form>
++${st.repeating ? "" : html`<form method="post" action="/classes/${id}/repeat"><button class="secondary">Book every week</button></form>`}`;
+   }
+   if (!st.avail.bookable) return html`<p class="muted">${st.avail.reason ?? ""}</p>`;
+   if (st.waitPosition > 0) {
+@@ -31,7 +33,8 @@ function actions(st: ClassPageState, user: User | null): SafeHtml {
+     return html`<form method="post" action="/classes/${id}/waitlist"><button>Join the waitlist</button></form>`;
+   }
+   if (st.credits === 0) return html`<p>You're out of credits. <a href="/packs">Buy a pack</a> to book.</p>`;
+-  return html`<form method="post" action="/classes/${id}/book"><button>Book (1 credit)</button></form>`;
++  return html`<form method="post" action="/classes/${id}/book"><button>Book (1 credit)</button></form>
++<form method="post" action="/classes/${id}/repeat"><button class="secondary">Book every week</button></form>`;
+ }
+ 
+ export function renderClass(st: ClassPageState, user: User | null, flash: string | null): string {
+diff --git a/test/standing.test.ts b/test/standing.test.ts
+new file mode 100644
+index 0000000..b0e2323
+--- /dev/null
++++ b/test/standing.test.ts
+@@ -0,0 +1,155 @@
++import { beforeEach, test } from "node:test";
++import assert from "node:assert/strict";
++import { freshStudio, get, post, signInAs, startServer } from "./helpers.ts";
++import { setNow, today } from "../src/clock.ts";
++import { createSession } from "../src/repos/classes.ts";
++import { findActiveBooking } from "../src/repos/bookings.ts";
++import { balance } from "../src/repos/packs.ts";
++import { db } from "../src/store.ts";
++import { positionOf } from "../src/repos/waitlist.ts";
++import { activeStandingFor } from "../src/repos/standing.ts";
++import { bookClass, cancelBooking, cancelClass } from "../src/services/booking.ts";
++import { fillAllStanding, MAX_STANDING, repeatWeekly, stopRepeat } from "../src/services/standing.ts";
++
++const { url, server } = await startServer();
++test.after(() => server.close());
++beforeEach(() => freshStudio());
++
++/** A Thursday 07:00 Morning Flow (same slot as class 206) on the given date. */
++const thursday = (date: string, capacity = 12) =>
++  createSession({ typeId: 1, instructorId: 3, startsAt: `${date}T07:00:00Z`, room: "Room A", capacity });
++
++test("repeating books this class now and costs one credit", () => {
++  const before = balance(1, today());
++  const r = repeatWeekly(1, 206);
++  assert.ok(r.ok);
++  assert.equal(r.value.booked, 1);
++  assert.equal(balance(1, today()), before - 1);
++  assert.equal(activeStandingFor(1).length, 1);
++});
++
++test("a failed first booking creates no weekly booking", () => {
++  assert.equal(repeatWeekly(2, 206).ok, false); // no credits
++  assert.equal(repeatWeekly(1, 204).ok, false); // full
++  assert.equal(repeatWeekly(1, 207).ok, false); // cancelled
++  assert.equal(activeStandingFor(1).length + activeStandingFor(2).length, 0);
++});
++
++test("future matching classes inside the horizon are booked, others are not", () => {
++  const near = thursday("2026-03-19");
++  const far = thursday("2026-04-30");
++  const otherTime = createSession({ typeId: 1, instructorId: 3, startsAt: "2026-03-19T09:00:00Z", room: "Room A", capacity: 12 });
++  assert.ok(repeatWeekly(1, 206).ok);
++  assert.ok(findActiveBooking(near.id, 1));
++  assert.equal(findActiveBooking(far.id, 1), undefined);
++  assert.equal(findActiveBooking(otherTime.id, 1), undefined);
++  setNow("2026-04-20T07:30:00Z");
++  fillAllStanding();
++  assert.ok(findActiveBooking(far.id, 1));
++});
++
++test("new classes are booked for regulars, and filling twice doesn't double book", () => {
++  assert.ok(repeatWeekly(1, 206).ok);
++  const next = thursday("2026-03-19");
++  fillAllStanding();
++  fillAllStanding();
++  assert.ok(findActiveBooking(next.id, 1));
++  assert.equal(balance(1, today()), 6); // 8 - 206 - next
++});
++
++test("a week the member cancelled stays cancelled", () => {
++  const next = thursday("2026-03-19");
++  assert.ok(repeatWeekly(1, 206).ok);
++  const b = findActiveBooking(next.id, 1)!;
++  assert.ok(cancelBooking(1, b.id).ok);
++  fillAllStanding();
++  assert.equal(findActiveBooking(next.id, 1), undefined);
++});
++
++test("stops quietly when credits run out, never negative", () => {
++  thursday("2026-03-19");
++  thursday("2026-03-26"); // outside the 14-day horizon today
++  setNow("2026-03-12T05:00:00Z");
++  const left = db().credits.filter((c) => c.userId === 1);
++  left[0].remaining = 1; // exactly one usable credit besides the first
++  left[1].remaining = 0;
++  const r = repeatWeekly(1, 206);
++  assert.ok(r.ok);
++  assert.equal(balance(1, today()), 0);
++  fillAllStanding();
++  assert.equal(balance(1, today()), 0);
++  assert.equal(activeStandingFor(1).length, 1);
++});
++
++test("a full later class puts the member on the waitlist instead", () => {
++  const full = thursday("2026-03-19", 1);
++  assert.ok(bookClass(2, full.id).ok === false); // Elias has no credits
++  db().credits.find((c) => c.userId === 2)!.remaining = 1;
++  db().credits.find((c) => c.userId === 2)!.expiresOn = "2026-12-31";
++  assert.ok(bookClass(2, full.id).ok);
++  assert.ok(repeatWeekly(1, 206).ok);
++  assert.equal(positionOf(full.id, 1), 1);
++  assert.equal(findActiveBooking(full.id, 1), undefined);
++});
++
++test("limit on weekly classes, and no duplicates", () => {
++  assert.ok(repeatWeekly(1, 206).ok);
++  assert.equal(repeatWeekly(1, 206).ok, false);
++  assert.equal(MAX_STANDING, 3);
++});
++
++test("stopping cancels and refunds upcoming weeks, keeps ones inside 12 hours", () => {
++  const next = thursday("2026-03-19");
++  assert.ok(repeatWeekly(1, 206).ok);
++  const standing = activeStandingFor(1)[0];
++  setNow("2026-03-12T00:00:00Z"); // 206 is 7h away, next is a week away
++  const r = stopRepeat(1, standing.id);
++  assert.ok(r.ok);
++  assert.equal(r.value.cancelled, 1);
++  assert.equal(r.value.kept, 1);
++  assert.equal(findActiveBooking(next.id, 1), undefined);
++  assert.ok(findActiveBooking(206, 1));
++  fillAllStanding();
++  assert.equal(activeStandingFor(1).length, 0);
++});
++
++test("only the owner can stop a weekly booking or cancel a booking", () => {
++  assert.ok(repeatWeekly(1, 206).ok);
++  const st = activeStandingFor(1)[0];
++  assert.equal(stopRepeat(2, st.id).ok, false);
++  assert.equal(activeStandingFor(1).length, 1);
++  assert.equal(cancelBooking(2, findActiveBooking(206, 1)!.id).ok, false);
++});
++
++test("a studio-cancelled week is skipped and refunded; the series carries on", () => {
++  const next = thursday("2026-03-19");
++  const after = thursday("2026-03-26");
++  setNow("2026-03-12T05:00:00Z");
++  assert.ok(repeatWeekly(1, 206).ok);
++  const before = balance(1, today());
++  assert.ok(cancelClass(next.id).ok);
++  assert.equal(balance(1, today()), before + 1);
++  fillAllStanding();
++  assert.equal(findActiveBooking(next.id, 1), undefined);
++  setNow("2026-03-13T00:00:00Z");
++  fillAllStanding();
++  assert.ok(findActiveBooking(after.id, 1)); // the following week is still booked
++  assert.equal(activeStandingFor(1).length, 1);
++});
++
++test("class page and account page over HTTP", async () => {
++  const cookie = await signInAs(url, 1);
++  assert.match(await (await get(url, "/classes/206", cookie)).text(), /Book every week/);
++  const res = await post(url, "/classes/206/repeat", cookie);
++  assert.equal(res.status, 303);
++  assert.match(await (await get(url, "/classes/206", cookie)).text(), /Repeats every week/);
++  const account = await (await get(url, "/account", cookie)).text();
++  assert.match(account, /every Thursday at 07:00/);
++  const id = activeStandingFor(1)[0].id;
++  const other = await signInAs(url, 2);
++  await post(url, `/standing/${id}/stop`, other);
++  assert.equal(activeStandingFor(1).length, 1);
++  await post(url, `/standing/${id}/stop`, cookie);
++  assert.equal(activeStandingFor(1).length, 0);
++  assert.equal((await post(url, "/classes/206/repeat", "")).status, 303); // signed out: sent to sign-in
++});
