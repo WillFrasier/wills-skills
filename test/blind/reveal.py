@@ -71,7 +71,7 @@ def row(study, s, i):
         "wall_min": round(sum(t.get("wall_s", 0) for t in st_.get("turns", [])) / 60, 1),
         "cost": round(st_.get("cost_cum", 0), 2),
         "tokens_k": round(sum(sum(v[k] for k in ("input", "cache_read", "cache_write", "output")) for v in tok.values()) / 1000),
-        "graded": bool(g), "skill_commit": st_.get("skill_commit"), "skill_dirty": st_.get("skill_dirty"),
+        "graded": bool(g), "skill_commit": (st_.get("skills_tree") or st_.get("skill_commit") or "")[:10], "skill_dirty": st_.get("skill_dirty"),
         "worth_it": None,
     }
 

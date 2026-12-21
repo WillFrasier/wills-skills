@@ -19,6 +19,7 @@ import metrics  # noqa: E402
 from scrub import scrub  # noqa: E402
 
 TASKS = os.path.join(TVS, "tasks")
+FROZEN = os.path.join(os.path.dirname(os.path.abspath(__file__)), "FROZEN_SKILLS")  # tree hash of .agents/skills
 HIDE = (".team", ".claude", ".agents", "node_modules")  # never shown: arm tells and harness files
 MODEL = "sonnet"
 
@@ -68,13 +69,18 @@ class Session:
                        capture_output=True)
         harness.install_skills(d)
         env = harness.clean_env(root)
+        tree = harness.git(harness.REPO, "rev-parse", "HEAD:.agents/skills")
+        dirty = bool(harness.git(harness.REPO, "status", "--porcelain", "--", ".agents/skills"))
+        frozen = open(FROZEN).read().split()[0]
         if not os.environ.get("BLIND_CLAUDE"):
+            if tree != frozen or dirty:  # every session must run the same skill (PREREG.md, "Fixed settings")
+                raise RuntimeError(f"skills differ from the frozen version {frozen[:10]} (now {tree[:10]}, dirty={dirty})")
             harness.preflight(env, d)
         state = {"code": code, "task": task, "arm": arm, "root": root, "dir": d, "cap_usd": cap_usd,
                  "base": harness.git(d, "rev-parse", "HEAD"),
                  "base_branch": harness.git(d, "rev-parse", "--abbrev-ref", "HEAD"),
                  "skill_commit": harness.git(harness.REPO, "rev-parse", "--short", "HEAD"),
-                 "skill_dirty": bool(harness.git(harness.REPO, "status", "--porcelain", "--", ".agents/skills")),
+                 "skill_dirty": dirty, "skills_tree": tree,
                  "claude_version": subprocess.run([claude(), "--version"], capture_output=True, text=True).stdout.strip(),
                  "sid": None, "session_ids": [], "turns": [], "cost_cum": 0.0, "started": now(), "status": "live"}
         brief = open(f"{TASKS}/{task}/prompt.md").read().strip()

@@ -65,7 +65,7 @@ Run 6 pairs, then reveal.
 
 - **Model:** sonnet for both arms. The team picks its own seat models.
 - **Cost cap:** $8 per session (`--max-budget-usd`, plus a check after each turn). A session that hits the cap must end with Accept or Give up.
-- **Skill version:** `.agents/skills/team` at commit `SKILL_COMMIT`, installed globally before session 1. Each session's state records it.
+- **Skill version:** frozen on 2026-12-21 at the `.agents/skills` tree in `FROZEN_SKILLS` (last skill commit df0c330). Runs copy the skills from this checkout into each session repo, so no global install is needed. `session.py` refuses to start a session if the skills differ or have uncommitted changes. Each session records the tree hash.
 
 ## Changes after session 1
 
