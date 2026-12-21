@@ -182,7 +182,7 @@ def gate_problems(report):
     except preferences and the misses an auditor confirmed real in alt_audit.json (a new miss needs an audit)."""
     out = []
     for t, r in report["tasks"].items():
-        if r["suite"] == "held" and not r.get("alt"):
+        if r["suite"] in ("held", "manual") and not r.get("alt"):
             out.append(f"{t}: held task has no alt.patch (a second, blind design)")
         for name in ("reference", "alt"):
             if not r.get(name):
