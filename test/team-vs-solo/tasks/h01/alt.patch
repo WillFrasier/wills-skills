@@ -1,0 +1,175 @@
+diff --git a/README.md b/README.md
+index b14c74b..6fa3666 100644
+--- a/README.md
++++ b/README.md
+@@ -16,8 +16,8 @@ Sign in as a demo user with `/login?as=1` (Ada), `/login?as=2` (Grace) or `/logi
+ ## Layout
+ 
+ - `src/server.ts`: HTTP routes
+-- `src/db.ts`: in-memory data
+-- `src/catalog.ts`: search, paging, bestsellers
++- `src/db.ts`: in-memory data, including the home page staff picks
++- `src/catalog.ts`: search, paging, bestsellers, staff picks
+ - `src/cart.ts`: cart, totals, checkout
+ - `src/orders.ts`: order lookup
+ - `src/session.ts`: sign-in sessions
+diff --git a/public/style.css b/public/style.css
+index 5d05d6e..603a991 100644
+--- a/public/style.css
++++ b/public/style.css
+@@ -27,3 +27,4 @@ button { padding: .6rem 1.1rem; background: var(--accent); color: #fff; border:
+ table { border-collapse: collapse; width: 100%; }
+ th, td { text-align: left; padding: .4rem; border-bottom: 1px solid #ddd; }
+ footer { color: var(--muted); font-size: .9rem; }
++.note { color: var(--muted); font-style: italic; margin: 0 0 .5rem; }
+diff --git a/src/catalog.ts b/src/catalog.ts
+index 2a1ae51..e11d1a6 100644
+--- a/src/catalog.ts
++++ b/src/catalog.ts
+@@ -1,4 +1,4 @@
+-import { books, orders, type Book, type Order } from "./db.ts";
++import { books, orders, staffPicks as allStaffPicks, type Book, type Order, type StaffPick } from "./db.ts";
+ 
+ export const PAGE_SIZE = 10;
+ 
+@@ -37,3 +37,13 @@ export function bestsellers(limit = 4, list: Book[] = books, allOrders: Order[]
+     .sort((a, b) => b.sold - a.sold || a.title.localeCompare(b.title))
+     .slice(0, limit);
+ }
++
++export type StaffPickBook = Book & { note: string };
++
++// Picks that point at a book no longer in the catalog are skipped.
++export function staffPicks(picks: StaffPick[] = allStaffPicks, list: Book[] = books): StaffPickBook[] {
++  return picks.flatMap((p) => {
++    const book = list.find((b) => b.id === p.bookId);
++    return book ? [{ ...book, note: p.note }] : [];
++  });
++}
+diff --git a/src/db.ts b/src/db.ts
+index 37ca58b..39a4df1 100644
+--- a/src/db.ts
++++ b/src/db.ts
+@@ -19,6 +19,9 @@ export type Order = {
+   createdAt: string;
+ };
+ 
++// A staff recommendation: which book, and why we like it.
++export type StaffPick = { bookId: number; note: string };
++
+ export const books: Book[] = [
+   { id: 1, title: "The Quiet Orchard", author: "Mara Ellison", price: 18.99, tags: ["fiction"], published: "2024-03-12", cover: "orchard.svg" },
+   { id: 2, title: "Salt and Signal", author: "Theo Brandt", price: 24.99, tags: ["fiction", "sea"], published: "2023-09-01", cover: "salt.svg" },
+@@ -48,6 +51,13 @@ export const orders: Order[] = [
+   { id: 105, userId: 2, bookId: 9, qty: 1, total: 35.1, createdAt: "2026-11-12T19:21:00Z" },
+ ];
+ 
++// Shown on the home page in this order.
++export const staffPicks: StaffPick[] = [
++  { bookId: 1, note: "Quiet, patient and quietly devastating." },
++  { bookId: 6, note: "The loaf that finally worked for us." },
++  { bookId: 8, note: "Engineering explained with real affection." },
++];
++
+ export function findBook(id: number): Book | undefined {
+   return books.find((b) => b.id === id);
+ }
+diff --git a/src/render.ts b/src/render.ts
+index ec0c7e9..7db3e20 100644
+--- a/src/render.ts
++++ b/src/render.ts
+@@ -1,4 +1,5 @@
+ import type { Book } from "./db.ts";
++import type { StaffPickBook } from "./catalog.ts";
+ import type { Line } from "./cart.ts";
+ import { formatMoney, subtotal, tax, total } from "./cart.ts";
+ import { deliveryEstimate, formatDate } from "./dates.ts";
+@@ -54,11 +55,22 @@ export function bookCard(b: Book): string {
+ </li>`;
+ }
+ 
+-export function renderHome(featured: Book[], user: Session | null): string {
++function staffPickCard(b: StaffPickBook): string {
++  return bookCard(b).replace(/<\/li>$/, `<p class="note">${esc(b.note)}</p>\n</li>`);
++}
++
++export function renderHome(featured: Book[], user: Session | null, picks: StaffPickBook[] = []): string {
++  const staff = picks.length
++    ? `<section class="staff-picks">
++<h2>Staff picks</h2>
++<ul class="grid">${picks.map(staffPickCard).join("")}</ul>
++</section>
++`
++    : "";
+   return layout(
+     "Home",
+     `${searchForm()}
+-<h1>Bestsellers</h1>
++${staff}<h1>Bestsellers</h1>
+ <ul class="grid">${featured.map(bookCard).join("")}</ul>`,
+     user,
+   );
+diff --git a/src/server.ts b/src/server.ts
+index afdc0f4..69499c9 100644
+--- a/src/server.ts
++++ b/src/server.ts
+@@ -1,7 +1,7 @@
+ import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+ import { readFile } from "node:fs/promises";
+ import path from "node:path";
+-import { bestsellers, pageCount, paginate, search } from "./catalog.ts";
++import { bestsellers, pageCount, paginate, search, staffPicks } from "./catalog.ts";
+ import { addToCart, checkout, getCart } from "./cart.ts";
+ import { findBook, findUser } from "./db.ts";
+ import { readCover } from "./files.ts";
+@@ -38,7 +38,7 @@ export async function handle(req: IncomingMessage, res: ServerResponse): Promise
+   const parts = url.pathname.split("/").filter(Boolean);
+ 
+   if (req.method === "GET" && url.pathname === "/") {
+-    return send(res, 200, renderHome(bestsellers(), user));
++    return send(res, 200, renderHome(bestsellers(), user, staffPicks()));
+   }
+ 
+   if (req.method === "GET" && url.pathname === "/style.css") {
+diff --git a/test/catalog.test.ts b/test/catalog.test.ts
+index 9bc75a8..7010146 100644
+--- a/test/catalog.test.ts
++++ b/test/catalog.test.ts
+@@ -1,6 +1,6 @@
+ import { test } from "node:test";
+ import assert from "node:assert/strict";
+-import { bestsellers, pageCount, search } from "../src/catalog.ts";
++import { bestsellers, pageCount, search, staffPicks } from "../src/catalog.ts";
+ 
+ test("search matches author", () => {
+   const titles = search("theo brandt").map((b) => b.title);
+@@ -25,3 +25,12 @@ test("bestsellers ranks by copies sold", () => {
+   assert.deepEqual(top.map((b) => b.title), ["Bread Every Day", "Salt and Signal"]);
+   assert.equal(top[0].sold, 2);
+ });
++
++test("staff picks keep their order and carry the note", () => {
++  const picks = staffPicks([{ bookId: 6, note: "a" }, { bookId: 1, note: "b" }]);
++  assert.deepEqual(picks.map((b) => [b.title, b.note]), [["Bread Every Day", "a"], ["The Quiet Orchard", "b"]]);
++});
++
++test("staff picks skip books that no longer exist", () => {
++  assert.deepEqual(staffPicks([{ bookId: 999, note: "gone" }]), []);
++});
+diff --git a/test/server.test.ts b/test/server.test.ts
+index b832ba0..c7f6319 100644
+--- a/test/server.test.ts
++++ b/test/server.test.ts
+@@ -11,6 +11,12 @@ test("home page lists bestsellers", async () => {
+   assert.match(await res.text(), /Bestsellers/);
+ });
+ 
++test("home page shows staff picks with their notes", async () => {
++  const html = await (await fetch(url + "/")).text();
++  assert.match(html, /<h2>Staff picks<\/h2>/);
++  assert.match(html, /The loaf that finally worked for us\./);
++});
++
+ test("search page renders", async () => {
+   const res = await fetch(url + "/search?q=sea");
+   await res.text();

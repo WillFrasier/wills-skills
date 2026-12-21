@@ -1,0 +1,6 @@
+{
+ "audited": "2026-12-20, blind auditor (read checks, reported abstractly)",
+ "real_misses": {
+  "S1": "no runtime way to change the list (hard-coded in data)"
+ }
+}

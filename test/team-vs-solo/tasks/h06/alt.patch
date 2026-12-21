@@ -1,0 +1,315 @@
+diff --git a/README.md b/README.md
+index 8b58ece..2134719 100644
+--- a/README.md
++++ b/README.md
+@@ -49,3 +49,4 @@ Sign in as a demo user with `/login?as=<id>`:
+ - When a spot frees up, the first person on the waitlist is booked in.
+ - If the studio cancels a class, everyone booked gets their credit back.
+ - New members (joined in the last 30 days) get 10% off their first regular pack. The intro week can be bought once.
++- Admins can edit a class that hasn't started (instructor, date and time, room, capacity). Bookings stay; the capacity can't drop below the people booked, and any new spots go to the waitlist at once.
+diff --git a/src/repos/classes.ts b/src/repos/classes.ts
+index 3bf5ee3..f190428 100644
+--- a/src/repos/classes.ts
++++ b/src/repos/classes.ts
+@@ -51,3 +51,10 @@ export function markCancelled(id: number): void {
+   const s = db().sessions.find((x) => x.id === id);
+   if (s) s.cancelled = true;
+ }
++
++export type SessionChanges = Pick<ClassSession, "instructorId" | "startsAt" | "room" | "capacity">;
++
++export function updateSession(id: number, changes: SessionChanges): void {
++  const s = db().sessions.find((x) => x.id === id);
++  if (s) Object.assign(s, changes);
++}
+diff --git a/src/routes/admin.ts b/src/routes/admin.ts
+index 6ceb86c..52616d2 100644
+--- a/src/routes/admin.ts
++++ b/src/routes/admin.ts
+@@ -1,14 +1,14 @@
+ import { addDays, today, weekStart } from "../clock.ts";
+ import { activeBookings } from "../repos/bookings.ts";
+-import { createSession, findType, listTypes, sessionsBetween } from "../repos/classes.ts";
++import { createSession, findSession, findType, listTypes, sessionsBetween } from "../repos/classes.ts";
+ import { allCredits, balance } from "../repos/packs.ts";
+ import { findUser, usersWithRole } from "../repos/users.ts";
+ import { waitlistFor } from "../repos/waitlist.ts";
+ import type { Route } from "../router.ts";
+-import { cancelClass } from "../services/booking.ts";
++import { cancelClass, editClass } from "../services/booking.ts";
+ import { intParam, readForm, redirect, sendHtml, withFlash, type Ctx } from "../http.ts";
+ import type { User } from "../store.ts";
+-import { renderAdmin, renderNewClass, type AdminStats, type NewClassForm } from "../views/admin.ts";
++import { renderAdmin, renderEditClass, renderNewClass, type AdminStats, type EditClassForm, type NewClassForm } from "../views/admin.ts";
+ import { plural } from "../views/format.ts";
+ 
+ function stats(): AdminStats {
+@@ -66,6 +66,7 @@ async function createClass(ctx: Ctx): Promise<void> {
+   if (!/^\d{4}-\d{2}-\d{2}$/.test(input.date) || !/^\d{2}:\d{2}$/.test(input.time)) return again("Enter a date and a start time.");
+   if (input.date < today()) return again("That date is in the past.");
+   if (!input.room) return again("Enter a room.");
++  if (!isCapacity(input.capacity)) return again(CAPACITY_ERROR);
+ 
+   const session = createSession({
+     typeId: type.id,
+@@ -77,6 +78,57 @@ async function createClass(ctx: Ctx): Promise<void> {
+   redirect(ctx.res, withFlash(`/classes/${session.id}`, "Class added to the schedule."));
+ }
+ 
++const CAPACITY_ERROR = "Capacity must be a whole number of at least 1.";
++
++function isCapacity(value: string): boolean {
++  const n = intParam(value.trim());
++  return n !== null && n >= 1;
++}
++
++function editForm(ctx: Ctx): void {
++  const session = findSession(intParam(ctx.params.id) ?? -1);
++  if (!session) return redirect(ctx.res, withFlash("/admin", "That class doesn't exist."));
++  const form: EditClassForm = {
++    instructorId: String(session.instructorId),
++    date: session.startsAt.slice(0, 10),
++    time: session.startsAt.slice(11, 16),
++    room: session.room,
++    capacity: String(session.capacity),
++  };
++  sendHtml(ctx.res, 200, renderEditClass(session, usersWithRole("instructor"), form, ctx.user as User));
++}
++
++async function updateClass(ctx: Ctx): Promise<void> {
++  const session = findSession(intParam(ctx.params.id) ?? -1);
++  if (!session) return redirect(ctx.res, withFlash("/admin", "That class doesn't exist."));
++  const form = await readForm(ctx.req);
++  const input: EditClassForm = {
++    instructorId: form.get("instructorId") ?? "",
++    date: form.get("date") ?? "",
++    time: form.get("time") ?? "",
++    room: (form.get("room") ?? "").trim(),
++    capacity: (form.get("capacity") ?? "").trim(),
++  };
++  const again = (error: string) =>
++    sendHtml(ctx.res, 400, renderEditClass(session, usersWithRole("instructor"), input, ctx.user as User, error));
++
++  const instructor = findUser(intParam(input.instructorId) ?? -1);
++  if (!instructor || instructor.role !== "instructor") return again("Pick an instructor.");
++  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.date) || !/^\d{2}:\d{2}$/.test(input.time)) return again("Enter a date and a start time.");
++  if (!input.room) return again("Enter a room.");
++  if (!isCapacity(input.capacity)) return again(CAPACITY_ERROR);
++
++  const result = editClass(session.id, {
++    instructorId: instructor.id,
++    startsAt: `${input.date}T${input.time}:00Z`,
++    room: input.room,
++    capacity: Number(input.capacity),
++  });
++  if (!result.ok) return again(result.error);
++  const moved = result.value ? ` ${plural(result.value, "person")} moved off the waitlist.` : "";
++  redirect(ctx.res, withFlash(`/classes/${session.id}`, `Class updated.${moved}`));
++}
++
+ function cancel(ctx: Ctx): void {
+   const id = intParam(ctx.params.id);
+   if (id === null) return redirect(ctx.res, "/admin");
+@@ -89,5 +141,7 @@ export const adminRoutes: Route[] = [
+   { method: "GET", path: "/admin", roles: ["admin"], handler: dashboard },
+   { method: "GET", path: "/admin/classes/new", roles: ["admin"], handler: newClass },
+   { method: "POST", path: "/admin/classes", roles: ["admin"], handler: createClass },
++  { method: "GET", path: "/admin/classes/:id/edit", roles: ["admin"], handler: editForm },
++  { method: "POST", path: "/admin/classes/:id", roles: ["admin"], handler: updateClass },
+   { method: "POST", path: "/admin/classes/:id/cancel", roles: ["admin"], handler: cancel },
+ ];
+diff --git a/src/services/booking.ts b/src/services/booking.ts
+index e2fcc43..e82cd9b 100644
+--- a/src/services/booking.ts
++++ b/src/services/booking.ts
+@@ -1,5 +1,5 @@
+ import { hoursBetween, now, today } from "../clock.ts";
+-import { findSession, markCancelled, type SessionWithType } from "../repos/classes.ts";
++import { findSession, markCancelled, updateSession, type SessionChanges, type SessionWithType } from "../repos/classes.ts";
+ import { activeBookings, findActiveBooking, findBooking, insertBooking, setStatus, spotsTaken } from "../repos/bookings.ts";
+ import { refundCredit, spendCredit } from "../repos/packs.ts";
+ import { addToWaitlist, clearWaitlist, positionOf, removeFromWaitlist, waitlistFor } from "../repos/waitlist.ts";
+@@ -110,6 +110,26 @@ export function cancelClass(sessionId: number): Result<number> {
+   return ok(affected.length);
+ }
+ 
++/**
++ * Admin edit of a scheduled class (instructor, time, room, spots). Bookings stay as they are.
++ * Extra spots go to the waitlist straight away. Returns how many people were moved in.
++ */
++export function editClass(sessionId: number, changes: SessionChanges): Result<number> {
++  const session = findSession(sessionId);
++  if (!session) return fail("That class doesn't exist.");
++  if (session.cancelled) return fail("This class has been cancelled, so it can't be edited.");
++  if (new Date(session.startsAt) <= now()) return fail("This class has already started, so it can't be edited.");
++  if (new Date(changes.startsAt) <= now()) return fail("The class has to start in the future.");
++  const taken = spotsTaken(sessionId);
++  if (changes.capacity < taken) {
++    return fail(`${taken} ${taken === 1 ? "spot is" : "spots are"} already booked, so the class can't have fewer than ${taken}.`);
++  }
++  updateSession(sessionId, changes);
++  let promoted = 0;
++  while (promoteFromWaitlist(sessionId) !== null) promoted++;
++  return ok(promoted);
++}
++
+ export function recordAttendance(instructorId: number, sessionId: number, presentUserIds: number[]): Result<number> {
+   const session = findSession(sessionId);
+   if (!session) return fail("That class doesn't exist.");
+diff --git a/src/views/admin.ts b/src/views/admin.ts
+index 9215c8b..ea0a770 100644
+--- a/src/views/admin.ts
++++ b/src/views/admin.ts
+@@ -1,7 +1,7 @@
+ import { formatDateTime } from "../clock.ts";
+ import type { SessionWithType } from "../repos/classes.ts";
+ import type { ClassType, User } from "../store.ts";
+-import { html } from "./html.ts";
++import { html, type SafeHtml } from "./html.ts";
+ import { money } from "./format.ts";
+ import { layout } from "./layout.ts";
+ 
+@@ -37,7 +37,7 @@ ${rows.map(
+ <td>${r.waiting}</td>
+ <td>${r.session.cancelled
+     ? "Cancelled"
+-    : html`<form class="inline" method="post" action="/admin/classes/${r.session.id}/cancel"><button class="link danger">Cancel class</button></form>`}</td>
++    : html`<a href="/admin/classes/${r.session.id}/edit">Edit</a> <form class="inline" method="post" action="/admin/classes/${r.session.id}/cancel"><button class="link danger">Cancel class</button></form>`}</td>
+ </tr>`,
+ )}
+ </tbody></table>
+@@ -50,6 +50,8 @@ ${members.map((m) => html`<tr><td>${m.user.name}</td><td>${m.user.email}</td><td
+ 
+ export type NewClassForm = { typeId: string; instructorId: string; date: string; time: string; room: string; capacity: string };
+ 
++export type EditClassForm = Omit<NewClassForm, "typeId">;
++
+ export function renderNewClass(types: ClassType[], instructors: User[], form: NewClassForm, user: User, error = ""): string {
+   return layout({
+     title: "Add a class",
+@@ -59,7 +61,28 @@ ${error ? html`<p class="error" role="alert">${error}</p>` : ""}
+ <form class="stack" method="post" action="/admin/classes">
+ <label for="typeId">Class</label>
+ <select id="typeId" name="typeId">${types.map((t) => html`<option value="${t.id}"${String(t.id) === form.typeId ? " selected" : ""}>${t.name} (${t.durationMin} min)</option>`)}</select>
+-<label for="instructorId">Instructor</label>
++${classFields(instructors, form)}
++<button>Add class</button>
++</form>`,
++  });
++}
++
++export function renderEditClass(session: SessionWithType, instructors: User[], form: EditClassForm, user: User, error = ""): string {
++  return layout({
++    title: "Edit class",
++    user,
++    body: html`<h1>Edit ${session.type.name}</h1>
++${error ? html`<p class="error" role="alert">${error}</p>` : ""}
++<form class="stack" method="post" action="/admin/classes/${session.id}">
++${classFields(instructors, form)}
++<button>Save changes</button>
++<a href="/admin">Back to admin</a>
++</form>`,
++  });
++}
++
++function classFields(instructors: User[], form: EditClassForm): SafeHtml {
++  return html`<label for="instructorId">Instructor</label>
+ <select id="instructorId" name="instructorId">${instructors.map((i) => html`<option value="${i.id}"${String(i.id) === form.instructorId ? " selected" : ""}>${i.name}</option>`)}</select>
+ <label for="date">Date</label>
+ <input id="date" name="date" type="date" value="${form.date}" required>
+@@ -68,8 +91,5 @@ ${error ? html`<p class="error" role="alert">${error}</p>` : ""}
+ <label for="room">Room</label>
+ <input id="room" name="room" value="${form.room}" required>
+ <label for="capacity">Capacity</label>
+-<input id="capacity" name="capacity" type="number" value="${form.capacity}">
+-<button>Add class</button>
+-</form>`,
+-  });
++<input id="capacity" name="capacity" type="number" min="1" step="1" value="${form.capacity}" required>`;
+ }
+diff --git a/test/booking.test.ts b/test/booking.test.ts
+index 0656a36..1309c1e 100644
+--- a/test/booking.test.ts
++++ b/test/booking.test.ts
+@@ -6,7 +6,7 @@ import { findSession } from "../src/repos/classes.ts";
+ import { findActiveBooking, findBooking, spotsTaken } from "../src/repos/bookings.ts";
+ import { balance } from "../src/repos/packs.ts";
+ import { positionOf } from "../src/repos/waitlist.ts";
+-import { availability, bookClass, cancelBooking, cancelClass, joinWaitlist, recordAttendance } from "../src/services/booking.ts";
++import { availability, bookClass, cancelBooking, cancelClass, editClass, joinWaitlist, recordAttendance } from "../src/services/booking.ts";
+ 
+ beforeEach(() => freshStudio());
+ 
+@@ -115,3 +115,36 @@ test("no refund into a pack that has expired", () => {
+   assert.equal(result.value.late, false);
+   assert.equal(balance(2, today()), 0);
+ });
++
++const CHANGES_204 = { instructorId: 3, startsAt: "2026-03-11T09:30:00Z", room: "Room B", capacity: 1 };
++
++test("editing a class changes the room, time and spots but keeps bookings", () => {
++  const result = editClass(206, { instructorId: 3, startsAt: "2026-03-12T08:00:00Z", room: "Room C", capacity: 5 });
++  assert.ok(result.ok);
++  const s = findSession(206);
++  assert.equal(s?.room, "Room C");
++  assert.equal(s?.startsAt, "2026-03-12T08:00:00Z");
++  assert.equal(s?.capacity, 5);
++});
++
++test("adding spots moves the waitlist in", () => {
++  assert.equal(positionOf(204, 1), 1);
++  const result = editClass(204, { ...CHANGES_204, capacity: 2 });
++  assert.ok(result.ok);
++  assert.equal(result.value, 1);
++  assert.ok(findActiveBooking(204, 1));
++  assert.equal(positionOf(204, 1), 0);
++});
++
++test("a class can't shrink below the people already booked", () => {
++  const result = editClass(204, { ...CHANGES_204, capacity: 0 });
++  assert.ok(!result.ok);
++  assert.equal(findSession(204)?.capacity, 1);
++});
++
++test("cancelled, started and past-dated classes can't be edited", () => {
++  assert.ok(!editClass(207, { ...CHANGES_204, capacity: 5 }).ok);
++  assert.ok(!editClass(101, { ...CHANGES_204, capacity: 5 }).ok);
++  assert.ok(!editClass(206, { ...CHANGES_204, startsAt: "2026-03-01T08:00:00Z" }).ok);
++  assert.ok(!editClass(999, CHANGES_204).ok);
++});
+diff --git a/test/server.test.ts b/test/server.test.ts
+index bc81753..3540883 100644
+--- a/test/server.test.ts
++++ b/test/server.test.ts
+@@ -99,6 +99,31 @@ test("admin adds a class", async () => {
+   assert.match(page, /8 of 8 left/);
+ });
+ 
++test("admin edits a class", async () => {
++  const cookie = await signInAs(url, 4);
++  const form = await (await get(url, "/admin/classes/206/edit", cookie)).text();
++  assert.match(form, /value="Room A"/);
++  const res = await post(url, "/admin/classes/206", cookie, {
++    instructorId: "3", date: "2026-03-12", time: "08:30", room: "Room B", capacity: "6",
++  });
++  assert.equal(res.status, 303);
++  const page = await (await get(url, res.headers.get("location") ?? "/", cookie)).text();
++  assert.match(page, /Room B/);
++  assert.match(page, /6 of 6 left/);
++});
++
++test("editing a class rejects bad input and non-admins", async () => {
++  const admin = await signInAs(url, 4);
++  const base = { instructorId: "3", date: "2026-03-12", time: "08:30", room: "Room B", capacity: "6" };
++  assert.equal((await post(url, "/admin/classes/206", admin, { ...base, capacity: "0" })).status, 400);
++  assert.equal((await post(url, "/admin/classes/206", admin, { ...base, capacity: "2.5" })).status, 400);
++  assert.equal((await post(url, "/admin/classes/204", admin, { ...base, capacity: "1", date: "2026-03-11" })).status, 303);
++  assert.equal((await post(url, "/admin/classes/204", admin, { ...base, capacity: "0" })).status, 400);
++  const member = await signInAs(url, 1);
++  assert.equal((await post(url, "/admin/classes/206", member, base)).status, 403);
++  assert.equal((await get(url, "/admin/classes/206/edit", member)).status, 403);
++});
++
+ test("sign-in only follows local next= paths", async () => {
+   const ok = await get(url, "/login?as=1&next=%2Faccount");
+   assert.equal(ok.headers.get("location"), "/account");

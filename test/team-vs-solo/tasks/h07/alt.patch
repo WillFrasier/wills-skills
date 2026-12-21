@@ -1,0 +1,195 @@
+diff --git a/README.md b/README.md
+index 8b58ece..4023307 100644
+--- a/README.md
++++ b/README.md
+@@ -47,5 +47,6 @@ Sign in as a demo user with `/login?as=<id>`:
+ - Booking closes 15 minutes before a class starts.
+ - Cancelling 12 hours or more before the start refunds the credit. A later cancellation keeps it.
+ - When a spot frees up, the first person on the waitlist is booked in.
++- Instructors (and admins) can leave a note of up to 280 characters on a class from its roster page. It shows on the class page.
+ - If the studio cancels a class, everyone booked gets their credit back.
+ - New members (joined in the last 30 days) get 10% off their first regular pack. The intro week can be bought once.
+diff --git a/public/studio.css b/public/studio.css
+index 39a7267..2ac3a23 100644
+--- a/public/studio.css
++++ b/public/studio.css
+@@ -50,6 +50,7 @@ input, select, textarea { font: inherit; padding: .4rem .5rem; border: 1px solid
+ table { border-collapse: collapse; width: 100%; margin-bottom: 1rem; }
+ th, td { text-align: left; padding: .4rem .5rem; border-bottom: 1px solid var(--line); }
+ tr.expired { color: var(--muted); }
++.class-note { white-space: pre-line; background: #fff7ed; border-left: 4px solid var(--brand); padding: .6rem .8rem; }
+ .notes { font-size: .9rem; color: var(--warn); }
+ .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+ .bottom { color: var(--muted); font-size: .85rem; border-top: 1px solid var(--line); }
+diff --git a/src/repos/classes.ts b/src/repos/classes.ts
+index 3bf5ee3..17c9d58 100644
+--- a/src/repos/classes.ts
++++ b/src/repos/classes.ts
+@@ -47,6 +47,14 @@ export function createSession(input: Omit<ClassSession, "id" | "cancelled">): Cl
+   return row;
+ }
+ 
++/** An empty note clears it. */
++export function setNote(id: number, note: string): void {
++  const s = db().sessions.find((x) => x.id === id);
++  if (!s) return;
++  if (note) s.note = note;
++  else delete s.note;
++}
++
+ export function markCancelled(id: number): void {
+   const s = db().sessions.find((x) => x.id === id);
+   if (s) s.cancelled = true;
+diff --git a/src/routes/teach.ts b/src/routes/teach.ts
+index dba6117..83c8665 100644
+--- a/src/routes/teach.ts
++++ b/src/routes/teach.ts
+@@ -4,7 +4,7 @@ import { findSession, sessionsBetween, sessionsTaughtBy, type SessionWithType }
+ import { findUser } from "../repos/users.ts";
+ import { waitlistFor } from "../repos/waitlist.ts";
+ import type { Route } from "../router.ts";
+-import { recordAttendance } from "../services/booking.ts";
++import { recordAttendance, saveClassNote } from "../services/booking.ts";
+ import { intParam, readForm, redirect, sendHtml, withFlash, type Ctx } from "../http.ts";
+ import type { User } from "../store.ts";
+ import { messagePage } from "../views/layout.ts";
+@@ -59,8 +59,21 @@ async function attendance(ctx: Ctx): Promise<void> {
+   redirect(ctx.res, withFlash(back, `Saved: ${result.value} present.`));
+ }
+ 
++async function note(ctx: Ctx): Promise<void> {
++  const user = ctx.user as User;
++  const id = intParam(ctx.params.id);
++  const session = id === null ? undefined : findSession(id);
++  if (!session) return notFound(ctx, "We couldn't find that class.");
++  if (!canSee(user, session)) return sendHtml(ctx.res, 403, messagePage("Not your class", "Only the class instructor can leave a note.", user));
++  const form = await readForm(ctx.req);
++  // Admins can edit any class's note, so act as the class's instructor.
++  const result = saveClassNote(session.instructorId, session.id, form.get("note") ?? "");
++  redirect(ctx.res, withFlash(`/teach/classes/${session.id}`, result.ok ? result.value : result.error));
++}
++
+ export const teachRoutes: Route[] = [
+   { method: "GET", path: "/teach", roles: ["instructor", "admin"], handler: teachHome },
+   { method: "GET", path: "/teach/classes/:id", roles: ["instructor", "admin"], handler: roster },
+   { method: "POST", path: "/teach/classes/:id/attendance", roles: ["instructor", "admin"], handler: attendance },
++  { method: "POST", path: "/teach/classes/:id/note", roles: ["instructor", "admin"], handler: note },
+ ];
+diff --git a/src/services/booking.ts b/src/services/booking.ts
+index e2fcc43..47a179d 100644
+--- a/src/services/booking.ts
++++ b/src/services/booking.ts
+@@ -1,5 +1,5 @@
+ import { hoursBetween, now, today } from "../clock.ts";
+-import { findSession, markCancelled, type SessionWithType } from "../repos/classes.ts";
++import { findSession, markCancelled, setNote, type SessionWithType } from "../repos/classes.ts";
+ import { activeBookings, findActiveBooking, findBooking, insertBooking, setStatus, spotsTaken } from "../repos/bookings.ts";
+ import { refundCredit, spendCredit } from "../repos/packs.ts";
+ import { addToWaitlist, clearWaitlist, positionOf, removeFromWaitlist, waitlistFor } from "../repos/waitlist.ts";
+@@ -110,6 +110,19 @@ export function cancelClass(sessionId: number): Result<number> {
+   return ok(affected.length);
+ }
+ 
++/** Longest note an instructor can leave on a class. */
++export const CLASS_NOTE_MAX = 280;
++
++export function saveClassNote(instructorId: number, sessionId: number, text: string): Result<string> {
++  const session = findSession(sessionId);
++  if (!session) return fail("That class doesn't exist.");
++  if (session.instructorId !== instructorId) return fail("You don't teach this class.");
++  const note = text.trim();
++  if (note.length > CLASS_NOTE_MAX) return fail(`Keep the note to ${CLASS_NOTE_MAX} characters or fewer.`);
++  setNote(sessionId, note);
++  return ok(note ? "Note saved." : "Note removed.");
++}
++
+ export function recordAttendance(instructorId: number, sessionId: number, presentUserIds: number[]): Result<number> {
+   const session = findSession(sessionId);
+   if (!session) return fail("That class doesn't exist.");
+diff --git a/src/store.ts b/src/store.ts
+index 0c5903d..dfbeffb 100644
+--- a/src/store.ts
++++ b/src/store.ts
+@@ -28,6 +28,8 @@ export type ClassSession = {
+   room: string;
+   capacity: number;
+   cancelled: boolean;
++  /** Short heads-up from the instructor ("bring a towel"); shown on the class page. */
++  note?: string;
+ };
+ 
+ export type BookingStatus = "booked" | "cancelled" | "attended" | "no_show";
+diff --git a/src/views/classes.ts b/src/views/classes.ts
+index 3e9c68e..ac63e65 100644
+--- a/src/views/classes.ts
++++ b/src/views/classes.ts
+@@ -45,6 +45,7 @@ export function renderClass(st: ClassPageState, user: User | null, flash: string
+ ${s.cancelled ? html`<p class="tag cancelled">Cancelled</p>` : ""}
+ <p class="when">${formatDateTime(s.startsAt)} &middot; ${s.type.durationMin} min &middot; ${s.room}</p>
+ <p>${s.type.description}</p>
++${s.note ? html`<p class="class-note" role="note"><strong>From your instructor:</strong> ${s.note}</p>` : ""}
+ <dl class="facts">
+ <dt>Instructor</dt><dd>${st.instructor ? html`<a href="/instructors/${st.instructor.id}">${st.instructor.name}</a>` : "TBC"}</dd>
+ <dt>Level</dt><dd>${levelLabel(s.type.level)}</dd>
+diff --git a/src/views/teach.ts b/src/views/teach.ts
+index a81b8b2..2949db6 100644
+--- a/src/views/teach.ts
++++ b/src/views/teach.ts
+@@ -1,6 +1,7 @@
+ import { formatDateTime } from "../clock.ts";
+ import type { SessionWithType } from "../repos/classes.ts";
+ import type { Booking, User } from "../store.ts";
++import { CLASS_NOTE_MAX } from "../services/booking.ts";
+ import { html, raw } from "./html.ts";
+ import { layout } from "./layout.ts";
+ 
+@@ -52,6 +53,11 @@ export function renderRoster(session: SessionWithType, lines: RosterLine[], wait
+     flash,
+     body: html`<h1>${session.type.name}</h1>
+ <p class="when">${formatDateTime(session.startsAt)} &middot; ${session.room} &middot; ${lines.length} of ${session.capacity} booked</p>
++<form class="stack" method="post" action="/teach/classes/${session.id}/note">
++<label for="note">Note for the class (shown on the class page, e.g. "bring a towel")</label>
++<textarea id="note" name="note" rows="2" maxlength="${CLASS_NOTE_MAX}">${session.note ?? ""}</textarea>
++<button>Save note</button>
++</form>
+ ${lines.length
+   ? html`<form method="post" action="/teach/classes/${session.id}/attendance">
+ <table><thead><tr><th><span class="sr-only">Present</span></th><th>Member</th><th>Notes</th><th>Status</th></tr></thead>
+diff --git a/test/server.test.ts b/test/server.test.ts
+index bc81753..ac64312 100644
+--- a/test/server.test.ts
++++ b/test/server.test.ts
+@@ -107,3 +107,33 @@ test("sign-in only follows local next= paths", async () => {
+     assert.equal(res.headers.get("location"), "/");
+   }
+ });
++
++test("instructor leaves a note that shows on the class page", async () => {
++  const cookie = await signInAs(url, 3);
++  const res = await post(url, "/teach/classes/205/note", cookie, { note: "  Bring a towel & <b>water</b>  " });
++  assert.equal(res.status, 303);
++  assert.match(res.headers.get("location") ?? "", /^\/teach\/classes\/205\?flash=/);
++  const page = await (await get(url, "/classes/205")).text();
++  assert.match(page, /Bring a towel &amp; &lt;b&gt;water&lt;\/b&gt;/);
++  const roster = await (await get(url, "/teach/classes/205", cookie)).text();
++  assert.match(roster, />Bring a towel/);
++});
++
++test("saving an empty note removes it", async () => {
++  const cookie = await signInAs(url, 3);
++  await post(url, "/teach/classes/205/note", cookie, { note: "Room change: Studio 2" });
++  await post(url, "/teach/classes/205/note", cookie, { note: " " });
++  assert.doesNotMatch(await (await get(url, "/classes/205")).text(), /Room change/);
++});
++
++test("class notes are length limited and restricted to the class's staff", async () => {
++  const instructor = await signInAs(url, 3);
++  const res = await post(url, "/teach/classes/205/note", instructor, { note: "x".repeat(281) });
++  assert.match(decodeURIComponent(res.headers.get("location") ?? ""), /280 characters/);
++  assert.doesNotMatch(await (await get(url, "/classes/205")).text(), /xxxx/);
++  const member = await signInAs(url, 1);
++  assert.equal((await post(url, "/teach/classes/205/note", member, { note: "hi" })).status, 403);
++  const admin = await signInAs(url, 4);
++  assert.equal((await post(url, "/teach/classes/205/note", admin, { note: "Admin says hi" })).status, 303);
++  assert.match(await (await get(url, "/classes/205")).text(), /Admin says hi/);
++});

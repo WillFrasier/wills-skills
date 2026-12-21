@@ -117,6 +117,8 @@ def main():
             ref_scores = list(pool.map(lambda _: score(tdir, shelf, base), range(reps)))
             r[name] = {"failing": sorted(i for i, ok in ref_scores[0]["checks"].items() if not ok),
                        "kinds": {i: kinds[i] for i in kinds},
+                       "audited": sorted(json.load(open(f"{tdir}/alt_audit.json")).get("real_misses", {}))
+                                  if os.path.exists(f"{tdir}/alt_audit.json") else [],
                        "flaky": flips(ref_scores)}
             subprocess.run(["git", "-C", shelf, "checkout", "--", "."], check=True)
             subprocess.run(["git", "-C", shelf, "clean", "-fdq", "-e", "node_modules"], check=True)
@@ -176,7 +178,8 @@ def main():
 
 
 def gate_problems(report):
-    """A held task needs two valid designs that pass every check: reference.patch and an independently written alt.patch."""
+    """A held task needs reference.patch passing every check and a blind alt.patch passing every check
+    except preferences and the misses an auditor confirmed real in alt_audit.json (a new miss needs an audit)."""
     out = []
     for t, r in report["tasks"].items():
         if r["suite"] == "held" and not r.get("alt"):
@@ -186,7 +189,10 @@ def gate_problems(report):
                 continue
             kinds = r[name].get("kinds", {})
             # The alt is written blind to the user's tastes, so a preference miss is expected there.
-            bad = [i for i in r[name]["failing"] if not (name == "alt" and kinds.get(i) == "preference")]
+            # A non-preference miss an auditor confirmed real (alt_audit.json) is recorded, not a suite fault.
+            ok = set(r[name].get("audited", [])) if name == "alt" else set()
+            bad = [i for i in r[name]["failing"]
+                   if i not in ok and not (name == "alt" and kinds.get(i) == "preference")]
             if bad:
                 out.append(f"{t}: {name}.patch fails {', '.join(bad)}")
     return out

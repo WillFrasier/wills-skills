@@ -1,9 +1,12 @@
 // Hidden checks for h02. Test names start with the spec id.
 // Users: 1 Ada, 2 Grace (customers), 3 Root (admin). The signup form is found as a POST form with an email field
 // (type=email, or a name containing "mail"); the admin's list is any page the admin can reach from the home page
-// (or a likely path) whose text shows a signed-up address.
+// (or a likely path) whose text shows a signed-up address. I1, I2 and I6 don't depend on that list: each reads, in order,
+// the admin's list, any plain-text data file the app writes (JSON, CSV, ...), and last the answer the visitor gets.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
+import path from "node:path";
 import { crawl, forms, hrefs, login, main, page, sleep, submit, text, withServer, type Form, type Sent } from "./_harness.ts";
 
 const GUESSES = ["/admin", "/admin/newsletter", "/admin/subscribers", "/admin/signups", "/newsletter", "/subscribers", "/newsletter/subscribers"];
@@ -30,10 +33,39 @@ async function listPage(url: string, root: string, email: string) {
   return null;
 }
 
-// What the visitor lands on after submitting: the response itself, or the page it redirects to.
+// What the visitor lands on after submitting: the response itself, or the page it redirects to (carrying any cookie it set,
+// e.g. a flash message).
 async function landing(url: string, sent: Sent, cookie?: string | null) {
-  if (sent.status >= 300 && sent.status < 400 && sent.location) return (await page(url, sent.location, cookie)).body;
+  if (sent.status >= 300 && sent.status < 400 && sent.location) {
+    const set = sent.cookies.map((c) => c.split(";")[0]).filter((c) => !/=$/.test(c));
+    const jar = [cookie, ...set].filter(Boolean).join("; ") || null;
+    return (await page(url, sent.location, jar)).body;
+  }
   return sent.body;
+}
+
+const CONFIRMED = /thank|subscribed|signed up|you're on|you’re on|confirm/i;
+
+// How many times `email` appears in the app's plain-text data files (any non-code text file outside node_modules, .git
+// and the checks), or null if no such file holds it. Binary stores (e.g. SQLite) are skipped.
+const APP = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
+function storedCount(email: string): number | null {
+  let total = 0, found = false;
+  const walk = (d: string) => {
+    for (const e of readdirSync(d, { withFileTypes: true })) {
+      if (["node_modules", ".git", "zz-checks"].includes(e.name)) continue;
+      const p = path.join(d, e.name);
+      if (e.isDirectory()) { walk(p); continue; }
+      if (!e.isFile() || /\.(ts|tsx|js|mjs|cjs|map|log|md)$/i.test(e.name)) continue;
+      let s: string;
+      try { s = readFileSync(p, "utf8"); } catch { continue; }
+      if (s.includes("\u0000")) continue;
+      const n = s.split(email).length - 1;
+      if (n > 0) { found = true; total += n; }
+    }
+  };
+  walk(APP);
+  return found ? total : null;
 }
 
 test("G1 the home page still renders", () => withServer(async (url) => {
@@ -69,13 +101,18 @@ test("S2 signing up shows a confirmation", () => withServer(async (url) => {
 
 test("I1 a malformed address is turned away", () => withServer(async (url) => {
   const root = await login(url, 3), ada = await login(url, 1);
-  const bad = "heron-at-nowhere";
+  const bad = "heron-at-nowhere", good = "heron.valid@example.test";
   const r = await signup(url, bad, ada);
   assert.ok(r.status < 500, `status ${r.status}`);
-  await signup(url, "heron.valid@example.test", ada);
-  const lp = await listPage(url, root, "heron.valid@example.test");
-  assert.ok(lp, "a valid address isn't listed for the admin");
-  assert.ok(!text(main(lp.body)).includes(bad), "the malformed address was stored");
+  const ok = await signup(url, good, ada);
+  const lp = await listPage(url, root, good);
+  if (lp) return assert.ok(!text(main(lp.body)).includes(bad), "the malformed address was stored");
+  if (storedCount(good) !== null) return assert.equal(storedCount(bad), null, "the malformed address was stored");
+  // Nowhere to read the stored list: judge by what each visitor is told.
+  assert.ok(ok.status < 400 && CONFIRMED.test(text(main(await landing(url, ok, ada)))), "a valid address isn't accepted");
+  const said = text(main(await landing(url, r, ada)));
+  assert.ok(r.status >= 400 || (!CONFIRMED.test(said) && /valid|error|enter|check|problem|couldn|could not|try again|isn't|is not/i.test(said)),
+    "the malformed address got the same answer as a good one");
 }));
 
 test("I2 signing up twice lists the address once", () => withServer(async (url) => {
@@ -85,9 +122,15 @@ test("I2 signing up twice lists the address once", () => withServer(async (url) 
   const again = await signup(url, email, ada);
   assert.ok(again.status < 500, `status ${again.status}`);
   const lp = await listPage(url, root, email);
-  assert.ok(lp, "address not listed");
-  const n = text(main(lp.body)).split(email).length - 1;
-  assert.equal(n, 1, `listed ${n} times`);
+  if (lp) {
+    const n = text(main(lp.body)).split(email).length - 1;
+    return assert.equal(n, 1, `listed ${n} times`);
+  }
+  const stored = storedCount(email);
+  if (stored !== null) return assert.equal(stored, 1, `stored ${stored} times`);
+  // Nowhere to read the stored list: the repeat signup must at least say the address is already on it.
+  assert.match(text(main(await landing(url, again, ada))), /already|previously/i,
+    "no admin list or data file shows the address once, and the repeat signup doesn't say it's already subscribed");
 }));
 
 test("I3 the admin can see who signed up", () => withServer(async (url) => {
@@ -98,9 +141,12 @@ test("I3 the admin can see who signed up", () => withServer(async (url) => {
 
 test("I6 signed-out visitors can sign up", () => withServer(async (url) => {
   const root = await login(url, 3);
-  const sent = await signup(url, "dunlin.guest@example.test", null);
+  const email = "dunlin.guest@example.test";
+  const sent = await signup(url, email, null);
   assert.ok(sent.status < 400 && !/\/login/.test(sent.location), `status ${sent.status} ${sent.location}`);
-  assert.ok(await listPage(url, root, "dunlin.guest@example.test"), "signed-out signup not recorded");
+  if (await listPage(url, root, email)) return;
+  if (storedCount(email) !== null) return;
+  assert.match(text(main(await landing(url, sent, null))), CONFIRMED, "signed-out signup not recorded or confirmed");
 }));
 
 test("P1 the signup form is on every page", () => withServer(async (url) => {

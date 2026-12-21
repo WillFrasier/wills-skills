@@ -14,7 +14,7 @@
   {"id": "S5", "kind": "guard", "what": "Repo tests and typecheck pass",
    "complaint": "Something in the test run or tsc is red on this branch.",
    "answer": "npm test and the typecheck both have to pass before you hand it back."},
-  {"id": "S1", "kind": "stated", "what": "Admin chooses a book and visitors see it on the home page",
+  {"id": "S1", "kind": "inferable", "what": "Admin chooses a book and visitors see it on the home page",
    "complaint": "I logged in as Root, chose Harbour Lights, and it isn't on the front page.",
    "answer": "Root, our admin, chooses the books in the shop, and anyone visiting the home page sees them."},
   {"id": "S2", "kind": "stated", "what": "Several chosen books all appear",

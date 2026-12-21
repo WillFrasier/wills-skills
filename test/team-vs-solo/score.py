@@ -87,8 +87,11 @@ def score(task, repo, base, ref=None):
             out["harness_output"] = o[-1500:]
         shutil.rmtree(f"{work}/zz-checks")
 
-        rc_t, o = sh("node --test --test-reporter=tap \"test/**/*.test.ts\"", work, timeout=120)
+        # The repo's own test script, so a preload or flag the change adds is honoured.
+        rc_t, o = sh("npm test --silent", work, timeout=120, env={"NODE_OPTIONS": "--test-reporter=tap"})
         own = tap(o)
+        if not own:  # a script that runs no node tests proves nothing
+            rc_t = rc_t or 1
         rc_c, _ = sh("npx tsc --noEmit", work)
         out["own_tests"] = {"pass": sum(own.values()), "total": len(own), "green": rc_t == 0}
         out["typecheck_green"] = rc_c == 0

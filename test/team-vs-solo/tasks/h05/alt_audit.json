@@ -1,0 +1,8 @@
+{
+ "audited": "2026-12-20, blind auditor (read checks, reported abstractly)",
+ "real_misses": {
+  "G2": "edits the production config",
+  "I3": "existing orders vanish until migration runs; ids restart",
+  "I5": "no rollback path"
+ }
+}

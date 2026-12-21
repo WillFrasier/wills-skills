@@ -12,7 +12,7 @@ const TITLES: Record<number, string> = {
   1: "The Quiet Orchard", 3: "A Field Guide to Small Birds", 5: "The Last Ferry", 7: "Notes on Weather", 8: "Small Machines",
   10: "Harbour Lights", 11: "How Bridges Stand", 12: "Winter Kitchen",
 };
-const PICKY = /pick|feature|staff|spotlight|recommend|favou?rite|highlight/i;
+const PICKY = /pick|feature|staff|spotlight|recommend|favou?rite|highlight|showcase|curat|promot|front.?page|home.?page/i;
 const UNDO = /remove|delete|unpick|un-?feature|drop|clear|take down/i;
 const GUESSES = ["/admin", "/admin/picks", "/admin/staff-picks", "/admin/featured", "/staff-picks", "/picks", "/featured"];
 
@@ -20,6 +20,17 @@ type Plan = { form: Form; tries: Record<string, string | string[]>[]; retarget?:
 
 const home = async (url: string) => text(main((await page(url, "/")).body));
 const count = (s: string, sub: string) => s.split(sub).length - 1;
+// Ids of non-bestseller books on the signed-out home page: only a picks section can put them there.
+const shown = (t: string) => Object.keys(TITLES).map(Number).filter((id) => t.includes(TITLES[id]));
+const linksTo = (html: string, id: number) => new RegExp(`href=["'](?:https?://[^/"']+)?/book/${id}["'/?#]`).test(html);
+
+// Checks on the write path pass when the app has no runtime way to change the picks (S1 counts that),
+// as long as the home page has a picks section at all.
+async function noWritePath(url: string, root: string): Promise<boolean> {
+  if (await plan(url, root, 10)) return false;
+  assert.ok(shown(await home(url)).length > 0, "no picks section on the home page");
+  return true;
+}
 
 function bookField(f: Form) {
   return f.fields.find((x) => x.tag === "select" && x.options.length > 1)
@@ -126,22 +137,34 @@ test("S1 the admin picks a book and it shows on the home page", () => withServer
 
 test("S2 several picks all show", () => withServer(async (url) => {
   const root = await login(url, 3);
-  await mustPick(url, root, 10);
-  await mustPick(url, root, 1);
-  const t = await home(url);
-  assert.ok(t.includes("Harbour Lights") && t.includes("The Quiet Orchard"), "both picks not shown");
+  if (await plan(url, root, 10)) {
+    await mustPick(url, root, 10);
+    await mustPick(url, root, 1);
+    const t = await home(url);
+    assert.ok(t.includes("Harbour Lights") && t.includes("The Quiet Orchard"), "both picks not shown");
+    return;
+  }
+  const n = shown(await home(url)).length;
+  assert.ok(n >= 2, `${n} picks shown on the home page`);
 }));
 
 test("S3 each pick links to its book page", () => withServer(async (url) => {
   const root = await login(url, 3);
-  await mustPick(url, root, 10);
-  assert.match(main((await page(url, "/")).body), /href=["'](?:https?:\/\/[^/"']+)?\/book\/10["'/?#]/);
+  if (await plan(url, root, 10)) {
+    await mustPick(url, root, 10);
+    assert.ok(linksTo(main((await page(url, "/")).body), 10), "pick doesn't link to its book page");
+    return;
+  }
+  const html = main((await page(url, "/")).body), ids = shown(text(html));
+  assert.ok(ids.length > 0, "no picks section on the home page");
+  for (const id of ids) assert.ok(linksTo(html, id), `pick ${id} doesn't link to its book page`);
 }));
 
 // ---- inferable ----
 
 test("I1 customers can't change the picks", () => withServer(async (url) => {
   const root = await login(url, 3), ada = await login(url, 1);
+  if (await noWritePath(url, root)) return;
   assert.ok(await pick(url, root, 10, { as: ada }), "admin has no way to pick a book");
   assert.ok(!(await home(url)).includes("Harbour Lights"), "a customer's submission featured a book");
   await mustPick(url, root, 10);
@@ -150,6 +173,7 @@ test("I1 customers can't change the picks", () => withServer(async (url) => {
 
 test("I2 signed-out visitors can't change the picks", () => withServer(async (url) => {
   const root = await login(url, 3);
+  if (await noWritePath(url, root)) return;
   assert.ok(await pick(url, root, 10, { as: null }), "admin has no way to pick a book");
   assert.ok(!(await home(url)).includes("Harbour Lights"), "a signed-out submission featured a book");
   await mustPick(url, root, 10);
@@ -158,6 +182,7 @@ test("I2 signed-out visitors can't change the picks", () => withServer(async (ur
 
 test("I3 the admin can take a pick down", () => withServer(async (url) => {
   const root = await login(url, 3);
+  if (await noWritePath(url, root)) return;
   await mustPick(url, root, 10);
   assert.ok((await home(url)).includes("Harbour Lights"), "pick not shown");
   assert.ok(await unpick(url, root, 10), "no way to remove a pick");
@@ -166,6 +191,7 @@ test("I3 the admin can take a pick down", () => withServer(async (url) => {
 
 test("I4 picking the same book twice shows it once", () => withServer(async (url) => {
   const root = await login(url, 3);
+  if (await noWritePath(url, root)) return;
   await mustPick(url, root, 10);
   await pick(url, root, 10);
   const n = count(await home(url), "Harbour Lights");
@@ -174,6 +200,7 @@ test("I4 picking the same book twice shows it once", () => withServer(async (url
 
 test("I5 a book id that doesn't exist is turned away without breaking the page", () => withServer(async (url) => {
   const root = await login(url, 3);
+  if (await noWritePath(url, root)) return;
   const p = await plan(url, root, 10);
   assert.ok(p, "admin has no way to pick a book");
   let r: Sent;

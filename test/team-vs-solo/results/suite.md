@@ -68,7 +68,7 @@ Blind audit of h01 and h02 (an auditor reported failure classes only; the coordi
 - h02: 3 of the 6 failures are behaviour the agent built correctly. Those checks can only see it through a separate required feature.
 - Lesson for replacement tasks: each check should observe its behaviour on its own, not through another required feature. Otherwise one miss scores like many. h02 stays in, per the rule; read its score knowing this.
 
-## Blind alt audit (2026-12-20) — proposed amendment, NOT applied
+## Blind alt audit (2026-12-20) — amendment APPLIED (user OK, 2026-12-20)
 
 Blind second designs (`alt.patch`, written from prompt.md + app only) for h02, h03, h04, h05, h08. An auditor (read checks; reported abstractly) classified each failure. Gate: an alt must pass every non-preference check.
 
@@ -85,3 +85,11 @@ Proposed changes (each needs the user's OK; they change scores, so earlier rows 
 3. h05 I5: accept any documented rollback command; consider reclassifying as preference.
 4. h05 G2: compare the whole production config file.
 Not yet audited: h01, h06, h07, h09, h10 (no alt.patch; validate.py fails them).
+
+### Applied (2026-12-20)
+- score.py: tests check runs the repo's own `npm test` (TAP via NODE_OPTIONS); a script that runs no node tests fails.
+- h02 I1, I2, I6: observable via admin list, else stored data, else signup response.
+- h05 I5: any documented rollback path that restores pre-migration state. G2: production config must match base file whole.
+- Alts added for h01, h06, h07, h09, h10 (blind). Audit: h06, h07, h10 miss only preferences; h09 I4 a real miss (inherits a pre-existing waitlist bug).
+- h01: one missing admin control failed 8 checks. S1 relabelled inferable and carries that miss; S2, S3 test the shown section; I1-I5 pass when no runtime write path exists and the section exists. P2, P3 still go through the admin step (left as is: preferences).
+- Stored runs for h01, h02, h05 were scored under the old checks (validate shows "recorded mismatch"). Earlier results.md rows for those checks are not comparable with new runs; rescore before comparing.
