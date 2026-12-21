@@ -59,8 +59,6 @@ def clean_env(root):
     ~/.zshrc, no personal aliases (an `ls` alias printed an extra line into every listing until 2026-12-20)."""
     zdot = f"{root}/zdotdir"
     os.makedirs(zdot, exist_ok=True)
-    for f in (".zshenv", ".zprofile", ".zshrc", ".zlogin"):
-        open(f"{zdot}/{f}", "w").close()
     # This machine has `ls` wrapper scripts (in /opt/homebrew/bin and ~/bin) that print "Current dir:" first; the run
     # gets the real one ahead of them, and a PATH without personal or session tool folders.
     bin_ = f"{root}/bin"
@@ -68,9 +66,27 @@ def clean_env(root):
     if not os.path.exists(f"{bin_}/ls"):
         os.symlink("/bin/ls", f"{bin_}/ls")
     path = ":".join([bin_, "/opt/homebrew/bin", "/opt/homebrew/sbin", "/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"])
+    # A login zsh runs /etc/zprofile (path_helper), which rebuilds PATH without Homebrew: set it again after.
+    for f in (".zshenv", ".zprofile", ".zshrc", ".zlogin"):
+        open(f"{zdot}/{f}", "w").write(f'export PATH="{path}"\n')
     keep = ("HOME", "USER", "LOGNAME", "LANG", "LC_ALL", "TMPDIR", "TERM", "SHELL")
-    return {**{k: v for k, v in os.environ.items() if k in keep or k.startswith("TVS_")},  # TVS_*: harness rehearsals "PATH": path, "TZ": "UTC", "ZDOTDIR": zdot,
-            "npm_config_cache": f"{root}/npm-cache"}  # ~/.npm is outside the sandbox's writable area
+    env = {k: v for k, v in os.environ.items() if k in keep or k.startswith("TVS_")}  # TVS_*: harness rehearsals
+    return {**env, "PATH": path, "TZ": "UTC", "ZDOTDIR": zdot,
+            "npm_config_cache": f"{root}/npm-cache",  # ~/.npm is outside the sandbox's writable area
+            "npm_config_update_notifier": "false"}  # a fresh cache otherwise prints update notices into test output
+
+
+def preflight(env, d):
+    """Fail before spending anything if the run's shell can't see node and npm, has the wrong clock zone, carries
+    a token, or prints anything extra from ls."""
+    r = subprocess.run(["zsh", "-lic", "command -v node npm; date +%Z; env; ls"], cwd=d, env=env,
+                       capture_output=True, text=True, stdin=subprocess.DEVNULL)
+    o = r.stdout
+    bad = [w for w, ok in (("node/npm missing", o.count("/bin/n") >= 2), ("TZ not UTC", "\nUTC\n" in o),
+                           ("token or key in env", not re.search(r"^\w*(TOKEN|KEY|SECRET)\w*=", o, re.M)),
+                           ("ls prints extra", "Current dir" not in o)) if not ok]
+    if bad:
+        raise SystemExit(f"preflight failed: {', '.join(bad)}")
 
 
 def flags(model, own=None):
@@ -194,6 +210,7 @@ def main():
     os.makedirs(f"{log}/transcripts")
     prompt = prompt_for(task, arm)
     env = clean_env(root)
+    preflight(env, d)
     meta = {"task": task, "arm": arm, "rep": rep, "started": stamp, "dir": d, "base": base, "prompt": prompt,
             "flags": flags("sonnet", d), "spec": spec, "skill_commit": git(REPO, "rev-parse", "--short", "HEAD"),
             "harness_sha": hashlib.sha256(b"".join(open(f"{HERE}/{f}", "rb").read() for f in ("run.py", "score.py"))
