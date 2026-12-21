@@ -44,3 +44,26 @@ h03 S1, h04 I2, h05 P1 and P3, h06 P2, h07 I6. They stay in the suite. Every ana
   - Their reference and alt solutions are stored passing runs (S1 and T1).
   - Their max_rounds were raised to the sizing rule: book-reviews from 10 to 13, order-history from 6 to 9. Earlier stored runs had the lower caps.
 - Rounds to done is reported as a Kaplan-Meier median. A run that hits the cap is censored, never counted as finishing at the cap.
+
+## Headroom result (2026-12-20)
+
+Arm S, `--rounds 1`, 2 reps per task, seeded order, clean environment (commits dda9d05, 8ac7b78). 20 runs, $3.19, no harness or agent errors.
+
+| task | median first hand-off | verdict |
+|---|---|---|
+| h01 | 8% | below band: drop |
+| h02 | 40% | in band |
+| h03 | 86% | in band |
+| h04 | 79% | in band |
+| h05 | 55% | in band |
+| h06 | 92% | above band: drop |
+| h07 | 92% | above band: drop |
+| h08 | 88% | in band |
+| h09 | 91% | above band: drop |
+| h10 | 94% | above band: drop |
+
+Blind audit of h01 and h02 (an auditor reported failure classes only; the coordinator did not see check text):
+- No harness faults. Every reference passes every check, and the scored branch matched the committed head.
+- h01: the checks are fair. One inferable miss cascades into 11 failing checks.
+- h02: 3 of the 6 failures are behaviour the agent built correctly. Those checks can only see it through a separate required feature.
+- Lesson for replacement tasks: each check should observe its behaviour on its own, not through another required feature. Otherwise one miss scores like many. h02 stays in, per the rule; read its score knowing this.
