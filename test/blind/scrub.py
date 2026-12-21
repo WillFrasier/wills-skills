@@ -45,6 +45,19 @@ def scrub(text):
     text = TABLE_ROW.sub("", text)
     for pat, rep in SUBS:
         text = pat.sub(rep, text)
+    # Review as an actor ("A review then checked", "the review asked") reads as a second agent: make it first person.
+    text = re.sub(r"(?i)\b(?:the|a|an)\s+review\s+(then\s+|also\s+)?(checked|asked|found|ran|reported|flagged|confirmed|"
+                  r"passed|noted|raised|caught)\b", lambda m: f"I {m.group(1) or ''}{m.group(2)}", text)
+    text = re.sub(r"(?i)\b(?:that|the|a)\s+devs?\s+(made|wrote|built|added|did)\b", r"I \1", text)
+    text = re.sub(r"(?m)(^|[.!?]\s+|[-*]\s+)Devs?\s+(made|wrote|built|added|did|fixed|changed)\b", r"\1I \2", text)
+    text = re.sub(r"(?i)\bI had review (\w+?)e?\b", lambda m: f"I {m.group(1)}ed", text)
+    text = re.sub(r"(?i)\bI had (them|it|those|these) (fixed|checked|reviewed|built|tested|changed)\b", r"I \2 \1", text)
+    text = re.sub(r"(?i)\b(?:review\s+and\s+)?sign-?off\b", "checks", text)
+    text = re.sub(r"(?i)\bin review runs\b", "in my runs", text)
+    # Sentences about the run's own machinery (agent/model lines, wakeups, missing cost data) go whole.
+    text = re.sub(r"(?i)[^.!?\n]*(?:\(model\)|\bwake-?ups?\b|\bcost (?:line|figures?|data)\b|\btoken costs?\b|"
+                  r"\bsession transcripts?\b)[^.!?\n]*[.!?]?", "", text)
+    text = re.sub(r"(?m)^\s*[-*]\s*$\n?", "", text)
     # Several roles in a row ("the critic and QA seat") collapse to one neutral word.
     text = re.sub(r"(?i)\breview\s+and\s+I\b", "I", text)
     text = re.sub(r"\bI(?:(?:\s*,\s*|\s+and\s+)I)+\b", "I", text)
