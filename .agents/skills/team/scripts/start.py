@@ -244,13 +244,26 @@ def why(s):
 
 def write(a, ran, seats, root):
     team = root / ".team" / a.slug
-    if (team / "roster.md").exists():
-        raise ValueError(f"{team}/roster.md exists: dispatch to the live team or disband it first")
+    roster = team / "roster.md"
+    if roster.exists() and not getattr(a, "next", False):
+        raise ValueError(f"{roster} exists: for a later task on this team pass --next, or disband it first")
+    if getattr(a, "next", False) and not (roster.exists() and re.search(r"^status: live\s*$", roster.read_text(), re.M)):
+        raise ValueError(f"--next needs a live team at {team}: run without --next to assemble one")
     (team / "seats").mkdir(parents=True, exist_ok=True)
-    head = [f"status: live", f"autonomy: {a.autonomy}"] + ([f"arm: {a.arm}"] if a.arm else [])
-    table_rows = ["| label | persona | agent type | base | signals | model | effort | spec | agent id | worktree | status | jobs done |",
-                  "|---|---|---|---|---|---|---|---|---|---|---|---|"]
+    if getattr(a, "next", False):
+        lines = roster.read_text().rstrip("\n").split("\n")
+        have = {l.split("|")[1].strip() for l in lines if l.startswith("|") and l.count("|") >= 13}
+        table_rows = []
+    else:
+        head = [f"status: live", f"autonomy: {a.autonomy}"] + ([f"arm: {a.arm}"] if a.arm else [])
+        lines = head + ["", "| label | persona | agent type | base | signals | model | effort | spec | agent id | worktree | status | jobs done |",
+                        "|---|---|---|---|---|---|---|---|---|---|---|---|"]
+        have = set()
+        table_rows = []
     for s in seats:
+        if s["label"] in have:
+            s["kept"] = True
+            continue
         table_rows.append(f"| {s['label']} | {s['persona']} | {s['agent']} | {s['base']} | {' '.join(s['signals']) or '-'} | "
                           f"{s['model']} | {s['effort']} | seats/{s['label']}.md |  |  | idle | 0 |")
         spec = team / "seats" / f"{s['label']}.md"
@@ -260,12 +273,14 @@ def write(a, ran, seats, root):
                             f"- phase: {s['phase']}\n- spawn: {s['spawn']}\n- owns: {s['owns']}\n"
                             f"- conventions: {team / 'conventions.md'}\n\n"
                             f"Fill in the rest from protocol.md, Seat spec.\n")
-    (team / "roster.md").write_text("\n".join(head) + "\n\n" + "\n".join(table_rows) + "\n")
+    roster.write_text("\n".join(lines + table_rows) + "\n")
     for name, body in (("brief.md", f"# {a.task}\n\n## Decisions\n"), ("backlog.md", "# Backlog\n")):
         if not (team / name).exists():
             (team / name).write_text(body)
     routed = f" · routed {a.playbook}" if ran != a.playbook else ""
-    log.append(team, "lead", "plan", "TASK 1", f"{a.task} · playbook {ran} · Q{a.q} · size {a.size}{routed}")
+    logf = team / "log.md"
+    n = 1 + (len(re.findall(r"\| plan \|", logf.read_text())) if logf.exists() else 0)
+    log.append(team, "lead", "plan", f"TASK {n}", f"{a.task} · playbook {ran} · Q{a.q} · size {a.size}{routed}")
     exclude = root / ".git" / "info" / "exclude"
     if exclude.parent.exists():
         text = exclude.read_text() if exclude.exists() else ""
@@ -280,7 +295,8 @@ def gate(a, ran, seats):
            "| Seat | Persona → agent type | Model | Effort | Phase | Why this tier |", "|---|---|---|---|---|---|"]
     for s in seats:
         fell = f" ({' → '.join(s['chain'])})" if len(s["chain"]) > 1 else ""
-        out.append(f"| `{s['label']}` | {s['persona']}{fell} → `{s['agent']}` | {s['model']} | {s['effort']} | {s['phase']} | {why(s)} |")
+        kept = " (already seated: roster row kept)" if s.get("kept") else ""
+        out.append(f"| `{s['label']}`{kept} | {s['persona']}{fell} → `{s['agent']}` | {s['model']} | {s['effort']} | {s['phase']} | {why(s)} |")
     return "\n".join(out)
 
 
@@ -298,6 +314,7 @@ def main(argv):
     p.add_argument("--arm")
     p.add_argument("--root", default=".")
     p.add_argument("--dry", action="store_true")
+    p.add_argument("--next", action="store_true", help="a later task on the live team: add missing seats, keep existing rows")
     a = p.parse_args(argv)
     try:
         ran, seats, errors = resolve(a)

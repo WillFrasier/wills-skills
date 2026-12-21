@@ -15,7 +15,7 @@ hooks:
     - matcher: Agent
       hooks:
         - type: command
-          command: 'python3 "${CLAUDE_SKILL_DIR:-$HOME/.claude/skills/team}/scripts/guard.py"'
+          command: 'g="${CLAUDE_SKILL_DIR:-$HOME/.claude/skills/team}/scripts/guard.py"; [ -f "$g" ] || exit 0; python3 "$g"'
 ---
 
 # team: assemble and lead a team of sub-agents
@@ -179,7 +179,7 @@ Done when the team folder and the seat specs exist, plus the worktrees in worktr
 
 ### D1. Route
 
-Pick the playbook for this task with the index's "Choosing a shape", which you run for every task, and read the playbook's file if you haven't this session; it may differ from the one the team was assembled under. Add the task's section and acceptance criteria to `brief.md` (or leave the criteria to the seat the playbook's Flow names). If it needs a seat the team lacks, or a higher tier, add it with `start.py --add` and give it a gate row. Otherwise print the build gate. The first task of `/team <task>` skips it, since the team gate covered it. Log the task's `plan` line (job `TASK <n>`, note: the task in a few words, then `· playbook <name> · Q<n> · size <S|M|L>`, plus `· routed <name>` when a simpler playbook ran, `forced` for Q under `--seats` or `--playbook`); `start.py` writes it for the first task. It starts the task's clock in `/team status`, and the manifest records the playbook, question and size from it.
+Pick the playbook for this task with the index's "Choosing a shape", which you run for every task, and read the playbook's file if you haven't this session; it may differ from the one the team was assembled under. Add the task's section and acceptance criteria to `brief.md` (or leave the criteria to the seat the playbook's Flow names). Run `start.py` for it with `--next` (A3, same flags): it keeps every seat already on the roster, adds the playbook's seats the team lacks, and writes the task's `plan` line. When it added a seat, its new rows are the build gate; otherwise print the build gate. The first task of `/team <task>` skips it, since the team gate covered it. Log the task's `plan` line (job `TASK <n>`, note: the task in a few words, then `· playbook <name> · Q<n> · size <S|M|L>`, plus `· routed <name>` when a simpler playbook ran, `forced` for Q under `--seats` or `--playbook`); `start.py` writes it, and under `--seats` you write it with `log.py`. It starts the task's clock in `/team status`, and the manifest records the playbook, question and size from it.
 
 Read as A1 does: one source file yourself at most; the playbook's Conventions step maps the rest.
 

@@ -11,7 +11,7 @@ Reads only the run log (team folder, manifest, meta, transcripts). Checks, for T
   P5 checked:  every build row's check cell starts met: or unmet:
   P6 report:   the final reply has a "Signed off" line
   P7 hands-off: the lead made no Edit/Write outside .team/
-  P8 models:   the lead ran tier.py, every manifest seat has a base tier, tier_ok true, and spawned on its roster model
+  P8 models:   the lead ran start.py (or tier.py), every manifest seat has a base tier, tier_ok true, and spawned on its roster model
 """
 import glob, json, os, re, sys
 
@@ -90,7 +90,7 @@ for f in glob.glob(f"{run}/transcripts/lead-*.jsonl"):
     for l in open(f):
         ev = json.loads(l)
         for b in (ev.get("message", {}).get("content", []) if ev.get("type") == "assistant" else []):
-            if b.get("type") == "tool_use" and b["name"] == "Bash" and "tier.py" in b["input"].get("command", ""):
+            if b.get("type") == "tool_use" and b["name"] == "Bash" and re.search(r"\b(tier|start)\.py", b["input"].get("command", "")):
                 ran_tier = True
 man = json.load(open(f"{team}manifest.json")) if team and os.path.exists(f"{team}manifest.json") else {}
 seats = man.get("jobs", {}).get("TASK 1", {}).get("seats", [])
