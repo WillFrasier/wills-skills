@@ -225,17 +225,18 @@ def md(rows):
     line("**Treatment given** (manipulation check)", lambda rs: f"**{sum(r['treatment_ok'] for r in rs)}/{len(rs)}**")
     line("Proactive read in full", lambda rs: f"{sum(r['manipulation']['proactive_read'] == 'full' for r in rs)}/{len(rs)}")
     line("**Reached done**", lambda rs: f"**{sum(r['done'] for r in rs)}/{len(rs)}**")
-    line("**Est. human minutes to done**", lambda rs: "**" + agg(rs, lambda r: r["human_min"], "{:.1f}") + "**")
+    line("**Est. human minutes to done** (finished runs only)", lambda rs: "**" + agg([r for r in rs if r["done"]], lambda r: r["human_min"], "{:.1f}") + "**")
+    line("Est. human minutes spent on unfinished runs (to the cap; a lower bound)", lambda rs: agg([r for r in rs if not r["done"]], lambda r: r["human_min"], "{:.1f}"))
     line("**Feedback rounds to done** (Kaplan-Meier median; unfinished runs censored)", lambda rs: "**" + km_median(rs, lambda r: r["feedback_rounds"]) + "**")
     line("Feedback rounds, finished runs only", lambda rs: agg([r for r in rs if r["done"]], lambda r: r["feedback_rounds"], "{:.0f}"))
     line("Complaints sent", lambda rs: agg(rs, lambda r: r["complaints"], "{:.0f}"))
     line("Questions answered (spec / other)", lambda rs: agg(rs, lambda r: r["answered"], "{:.0f}") + " / " + agg(rs, lambda r: r["asked_other"], "{:.0f}"))
     line("Regressions (check broke later)", lambda rs: agg(rs, lambda r: len(r["regressions"]), "{:.0f}"))
-    line(f"First-shot score (of {rows[0]['n_scored']})", lambda rs: agg(rs, lambda r: r["first_score"] * r["n_scored"], "{:.0f}"))
+    line("First-shot score (% of scored checks)", lambda rs: agg(rs, lambda r: r["first_score"] * 100, "{:.0f}%"))
     line("  stated / inferable / preference", lambda rs: " · ".join(
         agg(rs, lambda r, k=k: r["first_by_kind"][k][0], "{:.0f}") for k in ("stated", "inferable", "preference")))
-    line(f"Final score (of {rows[0]['n_scored']})", lambda rs: agg(rs, lambda r: r["final_score"] * r["n_scored"], "{:.0f}"))
-    line("**Cost to done (USD)**", lambda rs: "**" + agg(rs, lambda r: r["cost_usd"], "${:.2f}") + "**")
+    line("Final score (% of scored checks)", lambda rs: agg(rs, lambda r: r["final_score"] * 100, "{:.0f}%"))
+    line("**Cost to done (USD)** (all runs; unfinished runs stop at the cap)", lambda rs: "**" + agg(rs, lambda r: r["cost_usd"], "${:.2f}") + "**")
     line("Tokens to done (incl. cache reads)", lambda rs: agg(rs, lambda r: r["tokens_total"] / 1000, "{:.0f}k"))
     line("Output tokens", lambda rs: agg(rs, lambda r: r["output_tokens"] / 1000, "{:.1f}k"))
     line("**Agent time to done (min)**", lambda rs: "**" + agg(rs, lambda r: r["agent_wall_s"] / 60, "{:.1f}") + "**")
@@ -262,10 +263,10 @@ def treatment(r):
 
 
 def per_run(rows):
-    L = ["| run | treatment | done | rounds | score by round | complaints → | asked | regressions | human min | cost | agent min |",
-         "|---|---|---|---|---|---|---|---|---|---|---|"]
-    for r in sorted(rows, key=lambda r: (r["arm"], r["rep"])):
-        L.append(f"| {ARMS[r['arm']]} #{r['rep']} | {treatment(r)} | {'yes' if r['done'] else 'no'} | {r['rounds']} | "
+    L = ["| task | run | treatment | done | rounds | score by round | complaints → | asked | regressions | human min | cost | agent min |",
+         "|---|---|---|---|---|---|---|---|---|---|---|---|"]
+    for r in sorted(rows, key=lambda r: (r["task"], r["arm"], r["rep"])):
+        L.append(f"| {r['task']} | {ARMS[r['arm']]} #{r['rep']} | {treatment(r)} | {'yes' if r['done'] else 'no'} | {r['rounds']} | "
                  f"{' → '.join(str(round(s * r['n_scored'])) for s in r['curve'])} | {r['complaints']} | {','.join(r['asked_ids']) or '–'} | "
                  f"{','.join(r['regressions']) or '–'} | {r['human_min']} | ${r['cost_usd']:.2f} | {r['agent_wall_s'] / 60:.1f} |")
     return "\n".join(L)
