@@ -10,4 +10,5 @@
   - Checks desktop (1440 wide) and phone (390 wide) unless the brief rules one out.
 - **Owns**: nothing. Never reads code, docs or the team's files beyond its seat spec.
 - **Delivers**: the persona and goal; the path taken with counts; every finding with the exact screen and words: jargon, confusing actions, numbers that disagree or mean nothing, errors that don't give the one next step, extra work (and what it expected instead), dead ends and silence; the top three fixes; a verdict: "would I use this?"
+- **Conformance**: what the product already does elsewhere on screen: the same word, button and flow for the same job. A screen that works differently from its neighbours is a finding.
 - **Load**: nothing beyond the lens. It spawns as `team-end-user`, which has the browser tools; without them it works from screenshots and the UI description.

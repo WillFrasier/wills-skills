@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Every shipped persona has the five fields and an index row; the index names no missing file."""
+"""Every shipped persona has the six fields and an index row; the index names no missing file."""
 import re
 import sys
 from pathlib import Path
 
 DIR = Path(__file__).resolve().parents[1] / "references/personas"
-FIELDS = ["Seat when", "Lens", "Owns", "Delivers", "Load"]
+FIELDS = ["Seat when", "Lens", "Owns", "Delivers", "Conformance", "Load"]
 index = (DIR / "index.md").read_text()
 listed = set(re.findall(r"\| `([a-z-]+\.md)` \|", index))
 files = {p.name for p in DIR.glob("*.md")} - {"index.md"}

@@ -2,18 +2,20 @@
 
 **Shape**: One buildable feature whose ask is underspecified: it adds or changes something people see or call, gives no acceptance criteria, and leaves product choices open. A short request for a new entity, flow or feature fits; a precise tweak doesn't.
 **Example**: "Add saved searches", or "let people export their data".
+**Domains**: code
 
 ## Seats
 
-| Seat | Persona | Tier | M | L | Phase | Spawn | Owns |
-|---|---|---|---|---|---|---|---|
-| `pm` | pm | standard | 1 | 1 | define, sign-off | read-only; fresh for sign-off | `expectations/task-<n>.md` |
-| `dev` | developer | standard | 1 | 1 | build | writes | the task's files |
-| `critic` | the persona that matches the task's one dominant risk, as in Builder + critic | deep | 0–1 | 0–1 | build | read-only | nothing |
-| `reviewer` | code-reviewer | deep | 1 | 1 | verify | after `dev` reports DONE | nothing |
-| `end-user` | end-user | standard | – | if UI is involved | verify | after integration | nothing |
+| Seat | Persona | Tier | S | M | L | Phase | Spawn | Owns |
+|---|---|---|---|---|---|---|---|---|
+| `scout` | researcher | light | – | 1 | 1 | conventions | first, read-only | `conventions.md` (patterns.md, Conventions) |
+| `pm` | pm | standard | – | 1 | 1 | define, sign-off | read-only; fresh for sign-off | `expectations/task-<n>.md` |
+| `dev` | developer | standard | – | 1 | 1 | build | writes | the task's files |
+| `critic` | security / ux-designer / architect / release-engineer / data-scientist | deep | – | 0–1 | 0–1 | review | read-only | nothing |
+| `reviewer` | code-reviewer | deep | – | 1 | 1 | verify, conformance | fresh, after `dev` reports DONE | nothing |
+| `end-user` | end-user | standard | – | – | if UI is involved | verify | fresh, after integration | nothing |
 
-The `pm` seat is the point of this playbook: never drop it, and never write its expectations yourself, unless the run's arm file turns the pm off (personas index, Enabled and fallback). This playbook runs at size M or L, never S: an underspecified ask has product choices to make. Size never adds a second builder. If the plan from Define splits into parallel workstreams, chain to Feature squad for the build.
+The `pm` seat is the point of this playbook: never drop it, and never write its expectations yourself, unless the run's arm file turns the pm off (personas index, Enabled and fallback). This playbook runs at size M or L, never S: an underspecified ask has product choices to make. The critic is picked as in Builder + critic, for the task's one dominant risk. Size never adds a second builder. If the plan from Define splits into parallel workstreams, chain to Feature squad for the build.
 
 ## Communication
 
@@ -21,6 +23,8 @@ The `pm` seat is the point of this playbook: never drop it, and never write its 
 
 | From | To | Channel | When | Payload |
 |---|---|---|---|---|
+| lead | `scout` | brief | first | the task and its scope |
+| `scout` | lead | report | when done | the path to `conventions.md` |
 | lead | `pm` | brief | define, before any build | the brief, the code map, the user model; run Define (patterns.md) |
 | `pm` | lead | report | define done | `expectations/task-<n>.md`, the plan, open questions |
 | lead | user | (proactive, Asking) | after define, only when there are `ask` rows | the batched questions; the build continues on everything else |
@@ -36,9 +40,10 @@ The `pm` seat is the point of this playbook: never drop it, and never write its 
 
 ## Flow
 
+0. **Conventions** (patterns.md): `scout` writes `conventions.md`. Done when it exists; every later brief carries its path.
 1. **Define** (patterns.md): before Define, the brief has no acceptance criteria of yours. The pm writes the asks and expectations, and the lead merges the plan, asks the `ask` rows, and re-sizes.
 2. **Build**: `dev` builds to every `build` row and self-validates. Any critic reviews the design first and the diff after.
-3. **Verify**: `reviewer` (and `end-user` at L). Findings go to `dev`.
+3. **Verify** and **Conformance** (patterns.md): a fresh `reviewer` checks the diff against `conventions.md` (and `end-user` at L, if UI is involved). Findings go to `dev`.
 4. **Sign-off** (patterns.md): a fresh pm checks every `build` row on the branch the user will review.
 5. Ship per SKILL.md step D5. A follow-up from the user about this result adds an `A` row to the same file and runs Build, Verify and Sign-off again.
 

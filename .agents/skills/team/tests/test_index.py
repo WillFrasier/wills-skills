@@ -54,12 +54,12 @@ personas = {p.stem for p in (REF / "personas").glob("*.md")} - {"index"}
 check(set(by_file) == personas, f"one row per persona file: {personas ^ set(by_file)}")
 check(all(r["enabled"] == "yes" for r in pe_rows), "every persona is on by default")
 always = {k for k, r in by_file.items() if r["fallback"].startswith(("–", "-"))}
-check(always == {"developer", "release-engineer"}, f"always-on personas: {always}")
+check(always == {"developer"}, f"only the developer is always on: {always}")
 for name in by_file:
     seen, cur = [], name
-    while cur not in always and cur != "lead":
+    while cur not in always:
         seen.append(cur)
         cur = by_file[cur]["fallback"]
-        check(cur == "lead" or cur in by_file, f"{name}: fallback {cur!r} is not a persona or lead")
+        check(cur in by_file, f"{name}: fallback {cur!r} is not a persona (never the lead)")
         check(cur not in seen, f"{name}: fallback chain loops")
 print("ok")

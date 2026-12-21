@@ -2,17 +2,21 @@
 
 **Shape**: One buildable unit with one dominant risk, such as security, UX, performance or data integrity.
 **Example**: An auth refactor (a developer plus a security critic), or a form with validation (a developer plus a UX critic).
+**Domains**: code, ops
 
 ## Seats
 
-| Seat | Persona | Tier | S | M | L | Spawn | Owns |
-|---|---|---|---|---|---|---|---|
-| `dev` | developer | standard | 1 | 1 | 1 | writes | the task's files |
-| `critic` | the persona that matches the risk (security, ux-designer, architect for performance or data, release-engineer for a migration or deploy, data-scientist for an eval) | deep | 1 | 1 | 1 | read-only | nothing |
-| `critic-2` | the persona for a second risk dimension | deep | – | – | 0–1 | read-only | nothing |
-| `reviewer` | code-reviewer | deep | – | 1 | 1 | after the critic passes the work | nothing |
-| `qa` | qa | standard | – | if behaviour changes | 1 | after integration | test files, if assigned |
-| `pm` | pm | standard | – | if the ask is a user's request with product choices | 1 | sign-off only, fresh | `expectations/task-<n>.md` |
+| Seat | Persona | Tier | S | M | L | Phase | Spawn | Owns |
+|---|---|---|---|---|---|---|---|---|
+| `scout` | researcher | light | 1 | 1 | 1 | conventions | first, read-only | `conventions.md` (patterns.md, Conventions) |
+| `dev` | developer | standard | 1 | 1 | 1 | build | writes | the task's files |
+| `critic` | security / ux-designer / architect / release-engineer / data-scientist | deep | 1 | 1 | 1 | review | read-only | nothing |
+| `critic-2` | security / ux-designer / architect / release-engineer / data-scientist | deep | – | – | 0–1 | review | read-only | nothing |
+| `reviewer` | code-reviewer | deep | 1 | 1 | 1 | verify, conformance | fresh, after the critic passes the work | nothing |
+| `qa` | qa | standard | – | if behaviour changes | 1 | verify | after integration | test files, if assigned |
+| `pm` | pm | standard | – | if the ask is a user's request with product choices | 1 | sign-off | fresh, sign-off only | `expectations/task-<n>.md` |
+
+**Picking the critic**: the persona that matches the risk: security; ux-designer; architect for performance or data integrity; release-engineer for a migration, a deploy or a production config change (index question 0); data-scientist for an eval. `critic-2` takes a second risk dimension.
 
 ## Communication
 
@@ -20,6 +24,8 @@
 
 | From | To | Channel | When | Payload |
 |---|---|---|---|---|
+| lead | `scout` | brief | first | the task and its scope |
+| `scout` | lead | report | when done | the path to `conventions.md` |
 | lead | `critic` | brief | M/L: before the build | the plan and `contracts.md`; asks for a design review |
 | `critic` | lead | report | after the design review | risks, required changes, pass or fail |
 | lead | (`contracts.md`) | shared file | after the design review | design changes the lead accepted |
@@ -37,10 +43,11 @@
 
 ## Flow
 
+0. **Conventions** (patterns.md): `scout` writes `conventions.md`. Done when it exists; every later brief carries its path.
 1. Design review (M/L): the critic reviews the plan, and the lead freezes the contract.
 2. Build: `dev` builds and self-validates.
 3. Critique loop: the critic reviews and `dev` fixes, until the critic passes it or the round limit is hit.
-4. Verify: `reviewer` and `qa` run in parallel. Their findings go to `dev` by resume.
+4. Verify and **Conformance** (patterns.md): a fresh `reviewer` checks the diff against `conventions.md`, in parallel with `qa`. Their findings go to `dev` by resume.
 5. Sign-off (patterns.md), when a pm is seated.
 6. Ship per SKILL.md step D5.
 

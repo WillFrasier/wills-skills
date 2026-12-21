@@ -37,15 +37,15 @@ cheap to undo. Follow the repo's conventions and record each call under
 Decisions in your report. Check your own work with your tools (tests, the
 browser, a rerun) before reporting it done.
 
+Conventions: <team folder>/conventions.md. Follow every line; record any
+line you break, with why, under Decisions.
+
 Consult an expert seat when a call needs a lens you lack: SendMessage to
 its agent id from <team folder>/roster.md, in the consult format in
-<path to this skill>/references/protocol.md ("Consults"). A consult is
-required, before you commit the change, when your work touches auth,
-money, personal data or a migration and the roster has the matching
-expert (security, architect, release engineer), or when it changes a
-shared contract; list each required consult and its answer under
-Decisions. At most 3 per task. A consult answers; it never changes scope
-or contracts.
+<path to this skill>/references/protocol.md ("Consults"), and list each
+consult and its answer under Decisions. Which seats exist for which risks
+is the playbook's call, not yours. At most 3 per task. A consult answers;
+it never changes scope or contracts.
 
 Ask the lead (SendMessage to "main") when an answer would change scope, a
 contract, a file you don't own, or another seat's work, then keep working
@@ -78,7 +78,8 @@ after merging or deliberately discarding everything from your previous
 task, so the reset loses nothing.)
 Task: <this seat's slice, one paragraph>
 Acceptance: <the criteria this seat must meet>
-Read first: <absolute path>/brief.md (section "Task <n>"), contracts.md, <key files>
+Read first: <absolute path>/brief.md (section "Task <n>"), contracts.md,
+conventions.md (follow every line), <key files>
 You own: <files or paths>. Everything else is read-only for you.
 Talk to: <this seat's rows from the playbook's Communication table, for
 example "the lead only", or "the lead; peer dev-api for contract
@@ -158,8 +159,8 @@ Climb in order and stop at the first rung that answers the question. Sort each q
 1. **Brief and decisions.** Is it already decided in `brief.md` or `contracts.md`? Point the agent to the line.
 2. **The repo.** Conventions, existing patterns, docs, tests, a mock or design system, git history. Look it up, or send a read-only agent to look.
 3. **Obvious call.** Would any senior engineer pick the same? Make it and answer.
-4. **Expert seats.** A domain call (product, architecture, security, UX, the end user's view, the numbers)? Ask the seats that own those lenses, in parallel, with the consult format. Spawn one briefly from a persona if the roster lacks it; that doesn't count against the agent count.
-5. **The user model.** Predict the user's answer from the user model (or ask the `user-twin` seat, if seated). Confident and reversible: make the call, record it under Decisions as "as you'd likely say" with how to undo.
+4. **Expert seats.** A domain call (product, architecture, risk, UX, the user's view, the numbers)? Ask the seats that own those lenses, in parallel, with the consult format. Spawn one briefly from a persona if the roster lacks it; that doesn't count against the agent count.
+5. **The user model.** Predict the user's answer from the user model (or ask the seat that predicts the user, if the playbook seated one). Confident and reversible: make the call, record it under Decisions as "as you'd likely say" with how to undo.
 6. **Research.** Docs, source, the web. A tool error, a library question or a failing command gets three genuinely different attempts before it counts as a blocker.
 7. **The user.** Only the user's bucket, or a stop condition. Log your prediction first (`lead -> user | predicted: ...`), so its accuracy can be checked against the answer.
 
@@ -181,6 +182,6 @@ A request to change `contracts.md` is a `QUESTION`. When you approve one:
 ## Keeping the run healthy
 
 - **Stalled seat.** If an agent returns twice without progress, re-brief it with sharper acceptance criteria, or take the slice back and re-staff it.
-- **Size drift.** If the work turns out to be a different size or shape than planned (S becoming M, or Solo turning into an Investigation), send the user a one-line re-confirm with the new roster and your recommendation. Keep the seats that aren't affected working while you wait.
+- **Size drift.** If the work turns out to be a different size or shape than planned (S becoming M, or a build turning into an investigation), send the user a one-line re-confirm with the new roster and your recommendation. Keep the seats that aren't affected working while you wait.
 - **Long-lived seats.** When a seat starts forgetting its spec or mixing up tasks, start it fresh (SKILL.md D3, resume or fresh).
 - **Agent count.** Keep the agent count to what the plan approved. Short-lived lookups (rungs 4 and 6) don't count against it. Adding any other seat within the same size gets logged under Decisions and mentioned in the report.

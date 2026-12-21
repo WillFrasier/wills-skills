@@ -8,7 +8,7 @@ The lead reads this index down to **Rules every playbook obeys** (`sed -n '1,/^#
 
 Answer the questions in order and take the first match. Then read the chosen playbook's file before the gate, every time, even for Solo.
 
-0. Does the task write a migration, deploy, or change production config? Then [`builder-critic.md`](builder-critic.md) with the release engineer as critic, at any size (SKILL.md A2, "Release risk comes first").
+0. Does the task write a migration, deploy, or change production config? Then [`builder-critic.md`](builder-critic.md) with the release engineer as critic (`--persona critic=release-engineer`), at any size. This question comes first because a broken migration or deploy costs more than any other mistake.
 1. Is the deliverable a decision, a finding, a recommendation, or a set of options rather than code? Then pick [`research.md`](research.md) for a broad question, [`decision.md`](decision.md) to choose between named options, [`proposal.md`](proposal.md) for a recommendation that must survive expert scrutiny (is this idea worth pursuing, a launch plan), or [`design-exploration.md`](design-exploration.md) for options.
 2. Is the cause unknown? Then pick [`investigation.md`](investigation.md).
 3. Is the deliverable a review of existing work? Then pick [`audit.md`](audit.md).
@@ -20,7 +20,7 @@ Answer the questions in order and take the first match. Then read the chosen pla
 
 A run may chain playbooks, for example Investigation to find the cause and then Builder + critic to fix it. Name the chain at the team gate, with the number of the question that matched.
 
-Playbooks share reusable phases, **Define** (scope an underspecified ask into checkable asks and expectations) and **Sign-off** (a fresh PM confirms each one is done where the user will look). They live in [`patterns.md`](patterns.md); read it when the chosen playbook names one.
+Playbooks share reusable phases in [`patterns.md`](patterns.md): **Conventions** (learn how this repo already does this kind of work, scoped to the change) and **Conformance** (a fresh seat checks the result against those conventions before hand-off), which every playbook runs; **Define** (scope an underspecified ask into checkable asks and expectations) and **Sign-off** (a fresh PM confirms each one is done where the user will look), which some run. Read patterns.md once a playbook is chosen.
 
 ## Enabled playbooks
 
@@ -94,6 +94,20 @@ Seats decide what they can, consult experts, and ask the lead mid-run (protocol.
 4. **Keep a checkpoint.** Every result passes through the lead or a verifier before anything is built on it.
 5. **Keep links sparse.** Each playbook's Communication table lists every communication path it allows. Any path outside the table is relayed through the lead, except **consult**, which every playbook allows.
 6. **Spend to match value.** Cheap or low-stakes jobs stay small, whatever their shape.
+
+## Seats table schema
+
+Every playbook's Seats table has these columns, and `scripts/start.py` reads it, so keep to the schema:
+
+`| Seat | Persona | Tier | S | M | L | Phase | Spawn | Owns |`
+
+- **Seat**: the label, in backticks. `<x>` in a label (`dev-<stream>`) is filled per seat: by name with `--count`, or numbered.
+- **Persona**: one persona from the personas index, or a choice `a / b / c`, which the lead makes with `--persona <label>=<name>` and says why at the gate. The playbook's prose under the table says how to choose.
+- **Tier**: `deep`, `standard` or `light` (Model and effort, above).
+- **S, M, L**: how many seats of this row at that size: a number; `–` for none; a range `2–3` (the lead picks with `--count <label>=<n>`); or `if <condition>` (the lead decides with `--set <label>=yes|no`).
+- **Phase**: which steps of the Flow the seat runs. `conventions` and `conformance` are patterns.md's; every playbook seats both at every size it runs, and the conformance seat is spawned fresh.
+- **Spawn**: when and how the seat starts (first, after a step, in parallel, fresh, read-only, writes).
+- **Owns**: what the seat may write. Explanations go in prose below the table, never in a cell.
 
 ## Channels
 

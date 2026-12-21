@@ -23,9 +23,16 @@ def main():
     if len(sys.argv) < 5:
         sys.exit(__doc__)
     folder, seat, event, job = sys.argv[1:5]
-    note = " ".join(sys.argv[5:]).replace("|", "/").replace("\n", " ")
+    try:
+        print(append(folder, seat, event, job, " ".join(sys.argv[5:])))
+    except ValueError as e:
+        sys.exit(str(e))
+
+
+def append(folder, seat, event, job, note=""):
+    note = note.replace("|", "/").replace("\n", " ")
     if event not in EVENTS:
-        sys.exit(f"unknown event {event!r}; use one of {', '.join(sorted(EVENTS))}")
+        raise ValueError(f"unknown event {event!r}; use one of {', '.join(sorted(EVENTS))}")
     log = Path(folder) / "log.md"
     t = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     line = f"{t} | {seat} | {event} | {job} | {note}".rstrip()
@@ -34,7 +41,7 @@ def main():
         if f.tell() == 0:
             f.write("time | seat | event | job | note\n")
         f.write(line + "\n")
-    print(line)
+    return line
 
 
 if __name__ == "__main__":

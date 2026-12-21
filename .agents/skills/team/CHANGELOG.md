@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.4.0
+
+Seat allocation lives in the playbooks again, enforced by a script and a hook, and every team learns the repo's conventions before it builds.
+- **New `scripts/start.py`**: reads the chosen playbook's Seats table and both indexes, follows Enabled and fallback routing, runs `tier.py` per seat, writes the team folder with the task's `plan` line, and prints the gate. It refuses, writing nothing, while a range, `if` row or persona choice is unanswered. The lead no longer picks seats, models or efforts by hand.
+- **New `scripts/guard.py`**, a PreToolUse hook on Agent: a `team-*` spawn is blocked with no live team, no `plan` line, or a seat label the roster lacks. Guarding the lead's own Edit and Write is deferred: hook payloads don't say which agent made the call.
+- **Strict Seats schema** (`| Seat | Persona | Tier | S | M | L | Phase | Spawn | Owns |`), documented in the playbooks index and parsed by `start.py`.
+- **Conventions and Conformance** in `patterns.md`, run by every playbook at every size: a light read-only scout writes `conventions.md` (at most 15 lines: Follow, Copy, Lives in, each with a source), scoped to the change, never the whole repo; every task message carries it; a fresh non-author seat checks the result against it and reports `conformance: <kept>/<lines>`. Every persona has a Conformance line.
+- **Role rules out of core.** SKILL.md, protocol.md and the agent files name no persona or phase: the release-risk route, the mandatory consult, the lead's small fixes and Solo's lead review are gone or moved to playbooks. The lead writes no deliverable at any size; every finding goes to the owning seat. `tests/test_guardrails.py` enforces this.
+- **Personas index**: the developer is the only always-on persona and every fallback chain ends there, never at the lead; a fallback seat that judges work is spawned fresh. New Agent type column.
+- **Sweep** gets a `recipe` seat; **decision** gets S/M/L columns. Solo at S now floors its reviewer at `standard`, so a one-file task costs one more sonnet seat than before.
+
 ## 2.3.0
 
 Back to the original design: the skill reads the request and picks the playbook and the models. What a kind of task needs lives in the playbooks and personas, not in SKILL.md.

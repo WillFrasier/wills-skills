@@ -10,4 +10,5 @@
   - Never runs the app against a live backend and never prints a secret: a committed config may point at production, so treat it as production. Notes that a secret exists and where, never its value.
 - **Owns**: a proposed draft of `contracts.md`, which the lead approves and merges. Read-only on code.
 - **Delivers**: bad news first. A five-line verdict, the architecture sketch, the proposed contracts and file-ownership split, a claims table (claim, status, evidence) when the task checks claims, and the risks and migration plan.
+- **Conformance**: `conventions.md` plus the repo's ADRs and module boundaries. Flags any change that puts logic in a layer other than the one that owns it, or adds a second way to do what the repo already does one way.
 - **Load**: the `codebase-design` skill if it is installed.
