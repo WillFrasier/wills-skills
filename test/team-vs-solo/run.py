@@ -15,6 +15,7 @@ Isolation:
 - Fresh app repo per run (spec.json "app", default Shelf) at $TVS_RUN_ROOT/<random>/app, deleted after it is bundled into the log.
 - `--setting-sources project,local` (no user hooks, plugins, skills, agents), `--strict-mcp-config` (no MCP),
   global CLAUDE.md excluded, advisor/WebSearch/WebFetch/ScheduleWakeup disallowed, git identity set per repo, TZ=UTC.
+- Clean environment (clean_env): no user tokens or keys, empty zsh profile, plain PATH with the real `ls` first.
 - Settings go on the command line, never into the repo: Claude's OS sandbox on, Read/Edit denied on every place
   answers or other work live (this repo, the scratchpad, ~/.claude, ~/git, ~/orca, ~/.agents).
 - team + proactive + team agents installed into .claude/ in every arm; tests/README/CHANGELOG left out.
@@ -30,20 +31,50 @@ REPO = subprocess.run(["git", "-C", HERE, "rev-parse", "--show-toplevel"], captu
 SKILLS = f"{REPO}/.agents/skills"
 FORCED = ("TH", "TS")  # arms whose team is fixed by arms/<arm>.md
 HOME = os.path.expanduser("~")
+CLAUDE = shutil.which("claude")  # absolute, since runs get a clean PATH (clean_env)
 RUN_ROOT = os.environ.get("TVS_RUN_ROOT", f"{HOME}/tvs-runs")
-# Not all of /tmp/claude-501: the sandbox keeps its own cwd file there. Only the scratchpad and session task logs.
-DENY = sorted({f"{HOME}/orca", f"{HOME}/git", f"{HOME}/.claude", f"{HOME}/.agents", REPO, os.path.realpath(REPO),
-               "/private/tmp/claude-501/s", "/tmp/claude-501/s", "/private/tmp/claude-501/-*", "/tmp/claude-501/-*"})
-SETTINGS = json.dumps({
-    "claudeMdExcludes": [f"{HOME}/.claude/CLAUDE.md"],
-    "permissions": {"deny": [f"{t}(/{p}/**)" for p in DENY for t in ("Read", "Edit")]},
-    "sandbox": {"enabled": True, "autoAllowBashIfSandboxed": True, "allowUnsandboxedCommands": False,
-                "network": {"allowLocalBinding": True}},
-})
+# Claude keeps each session's Bash output under /tmp/claude-501/<cwd slug>/. Other sessions' folders (earlier runs'
+# test output, this repo's work) are denied by name; the run's own folder must stay open, or the sandbox breaks
+# plain commands like `cat a b` ("cat: stdout: Operation not permitted"), which a blanket "-*" deny did until
+# 2026-12-20. The list is rebuilt every round, so folders made mid-run are covered from the next round on.
+TMP = "/private/tmp/claude-501"
 
 
-def flags(model):
-    return ["--model", model, "--strict-mcp-config", "--setting-sources", "project,local", "--settings", SETTINGS,
+def settings(own=None):
+    slug = re.sub(r"[^A-Za-z0-9]", "-", own) if own else None
+    others = [f for f in (os.listdir(TMP) if os.path.isdir(TMP) else [])
+              if f.startswith("-") and not (slug and f.startswith(slug))]
+    deny = sorted({f"{HOME}/orca", f"{HOME}/git", f"{HOME}/.claude", f"{HOME}/.agents", REPO, os.path.realpath(REPO),
+                   f"{TMP}/s", "/tmp/claude-501/s"} | {f"{t}/{f}" for f in others for t in (TMP, "/tmp/claude-501")})
+    return json.dumps({
+        "claudeMdExcludes": [f"{HOME}/.claude/CLAUDE.md"],
+        "permissions": {"deny": [f"{t}(/{p}/**)" for p in deny for t in ("Read", "Edit")]},
+        "sandbox": {"enabled": True, "autoAllowBashIfSandboxed": True, "allowUnsandboxedCommands": False,
+                    "network": {"allowLocalBinding": True}},
+    })
+
+
+def clean_env(root):
+    """Runs get a minimal environment and an empty zsh profile: no tokens or keys from the user's environment or
+    ~/.zshrc, no personal aliases (an `ls` alias printed an extra line into every listing until 2026-12-20)."""
+    zdot = f"{root}/zdotdir"
+    os.makedirs(zdot, exist_ok=True)
+    for f in (".zshenv", ".zprofile", ".zshrc", ".zlogin"):
+        open(f"{zdot}/{f}", "w").close()
+    # This machine has `ls` wrapper scripts (in /opt/homebrew/bin and ~/bin) that print "Current dir:" first; the run
+    # gets the real one ahead of them, and a PATH without personal or session tool folders.
+    bin_ = f"{root}/bin"
+    os.makedirs(bin_, exist_ok=True)
+    if not os.path.exists(f"{bin_}/ls"):
+        os.symlink("/bin/ls", f"{bin_}/ls")
+    path = ":".join([bin_, "/opt/homebrew/bin", "/opt/homebrew/sbin", "/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"])
+    keep = ("HOME", "USER", "LOGNAME", "LANG", "LC_ALL", "TMPDIR", "TERM", "SHELL")
+    return {**{k: v for k, v in os.environ.items() if k in keep or k.startswith("TVS_")},  # TVS_*: harness rehearsals "PATH": path, "TZ": "UTC", "ZDOTDIR": zdot,
+            "npm_config_cache": f"{root}/npm-cache"}  # ~/.npm is outside the sandbox's writable area
+
+
+def flags(model, own=None):
+    return ["--model", model, "--strict-mcp-config", "--setting-sources", "project,local", "--settings", settings(own),
             "--disallowedTools", "advisor", "WebSearch", "WebFetch", "ScheduleWakeup",
             "--permission-mode", "bypassPermissions", "--output-format", "json"]
 
@@ -118,7 +149,7 @@ def classify_questions(msg, spec, sim_dir, out):
          "Which topics does the message ask the user a question about, or ask permission or a decision on? Count only "
          "real questions or requests for a decision, not statements of what was done. Reply with JSON only: "
          '{"ids": ["..."], "other_question": true|false}. other_question is true if it also asks about something not in the list.')
-    r = subprocess.run(["claude", "-p", p, *flags("haiku"), "--tools", ""], cwd=sim_dir,
+    r = subprocess.run([CLAUDE, "-p", p, *flags("haiku"), "--tools", ""], cwd=sim_dir, env=clean_env(os.path.dirname(sim_dir)),
                        capture_output=True, text=True, stdin=subprocess.DEVNULL)
     open(out, "w").write(r.stdout + r.stderr)
     try:
@@ -162,9 +193,9 @@ def main():
     log = f"{HERE}/runs/{stamp}-{task}-{arm}{rep}"
     os.makedirs(f"{log}/transcripts")
     prompt = prompt_for(task, arm)
-    env = {**os.environ, "TZ": "UTC"}
+    env = clean_env(root)
     meta = {"task": task, "arm": arm, "rep": rep, "started": stamp, "dir": d, "base": base, "prompt": prompt,
-            "flags": flags("sonnet"), "spec": spec, "skill_commit": git(REPO, "rev-parse", "--short", "HEAD"),
+            "flags": flags("sonnet", d), "spec": spec, "skill_commit": git(REPO, "rev-parse", "--short", "HEAD"),
             "harness_sha": hashlib.sha256(b"".join(open(f"{HERE}/{f}", "rb").read() for f in ("run.py", "score.py"))
                                           + b"".join(open(f, "rb").read() for f in sorted(glob.glob(f"{tdir}/**/*", recursive=True))
                                                        if os.path.isfile(f) and not f.endswith(".patch"))).hexdigest()[:12],
@@ -177,7 +208,7 @@ def main():
     t_start = time.time()
     try:
         for n in range(1, spec["max_rounds"] + 1):
-            args = ["claude", "-p", msg, *flags("sonnet")] + (["--resume", sid] if sid else [])
+            args = [CLAUDE, "-p", msg, *flags("sonnet", d)] + (["--resume", sid] if sid else [])
             t0 = time.time()
             r = subprocess.run(args, cwd=d, capture_output=True, text=True, env=env, stdin=subprocess.DEVNULL)
             wall = time.time() - t0
