@@ -1,0 +1,283 @@
+diff --git a/README.md b/README.md
+index 8b58ece..e236835 100644
+--- a/README.md
++++ b/README.md
+@@ -48,4 +48,5 @@ Sign in as a demo user with `/login?as=<id>`:
+ - Cancelling 12 hours or more before the start refunds the credit. A later cancellation keeps it.
+ - When a spot frees up, the first person on the waitlist is booked in.
+ - If the studio cancels a class, everyone booked gets their credit back.
++- Members can gift unexpired credits to another member by email. The credits that expire last go first and keep their expiry date. A gift does not count as buying a pack (it neither uses up the new-member discount nor the intro week).
+ - New members (joined in the last 30 days) get 10% off their first regular pack. The intro week can be bought once.
+diff --git a/src/repos/packs.ts b/src/repos/packs.ts
+index ffec32b..01f441f 100644
+--- a/src/repos/packs.ts
++++ b/src/repos/packs.ts
+@@ -59,6 +59,41 @@ export function grantPack(userId: number, pack: Pack, day: string, pricePaid: nu
+   return row;
+ }
+ 
++/**
++ * Moves `count` credits from one member to another. Takes the credits that expire last, so the
++ * sender keeps the ones they would use first, and the friend gets them with their original expiry.
++ * The caller must have checked that the sender has at least `count` usable credits.
++ */
++export function transferCredits(fromUserId: number, toUserId: number, count: number, day: string): Credit[] {
++  const rows = db().credits;
++  const sources = usableCredits(fromUserId, day).reverse();
++  const granted: Credit[] = [];
++  let left = count;
++  for (const source of sources) {
++    if (left === 0) break;
++    const taken = Math.min(source.remaining, left);
++    source.remaining -= taken;
++    source.total -= taken;
++    left -= taken;
++    const row: Credit = {
++      id: nextId(rows),
++      userId: toUserId,
++      packId: source.packId,
++      total: taken,
++      remaining: taken,
++      pricePaid: 0,
++      purchasedOn: day,
++      expiresOn: source.expiresOn,
++      giftedBy: fromUserId,
++    };
++    rows.push(row);
++    granted.push(row);
++    // Nothing was ever booked against what is left of this row, so it can go.
++    if (source.total === 0) rows.splice(rows.indexOf(source), 1);
++  }
++  return granted;
++}
++
+ export function allCredits(): Credit[] {
+   return db().credits;
+ }
+diff --git a/src/repos/users.ts b/src/repos/users.ts
+index 81d3a73..d1c9606 100644
+--- a/src/repos/users.ts
++++ b/src/repos/users.ts
+@@ -4,6 +4,12 @@ export function findUser(id: number): User | undefined {
+   return db().users.find((u) => u.id === id);
+ }
+ 
++/** Case-insensitive match on the email address. */
++export function findUserByEmail(email: string): User | undefined {
++  const wanted = email.trim().toLowerCase();
++  return db().users.find((u) => u.email.toLowerCase() === wanted);
++}
++
+ export function usersWithRole(role: Role): User[] {
+   return db().users.filter((u) => u.role === role);
+ }
+diff --git a/src/routes/member.ts b/src/routes/member.ts
+index d227a40..47c6f19 100644
+--- a/src/routes/member.ts
++++ b/src/routes/member.ts
+@@ -6,6 +6,7 @@ import { updateProfile } from "../repos/users.ts";
+ import { positionOf, waitlistForUser } from "../repos/waitlist.ts";
+ import type { Route } from "../router.ts";
+ import { bookClass, cancelBooking, joinWaitlist, leaveWaitlist } from "../services/booking.ts";
++import { giftCredits } from "../services/gifts.ts";
+ import { buyPack } from "../services/purchases.ts";
+ import { intParam, readForm, redirect, sendHtml, withFlash, type Ctx } from "../http.ts";
+ import type { User } from "../store.ts";
+@@ -104,6 +105,15 @@ function buy(ctx: Ctx): void {
+   redirect(ctx.res, withFlash("/account", `Thanks! ${plural(c.total, "credit")} added for ${money(c.pricePaid)}.`));
+ }
+ 
++async function gift(ctx: Ctx): Promise<void> {
++  const user = signedIn(ctx);
++  const form = await readForm(ctx.req);
++  const count = Number(form.get("count") ?? "");
++  const result = giftCredits(user.id, form.get("email") ?? "", count);
++  const msg = result.ok ? `Done! ${plural(result.value.count, "credit")} sent to ${result.value.to.name}.` : result.error;
++  redirect(ctx.res, withFlash("/account", msg));
++}
++
+ const anyone: User["role"][] = [];
+ 
+ export const memberRoutes: Route[] = [
+@@ -113,5 +123,6 @@ export const memberRoutes: Route[] = [
+   { method: "POST", path: "/classes/:id/waitlist", roles: anyone, handler: waitlist },
+   { method: "POST", path: "/classes/:id/waitlist/leave", roles: anyone, handler: leave },
+   { method: "POST", path: "/bookings/:id/cancel", roles: anyone, handler: cancel },
++  { method: "POST", path: "/account/gift", roles: anyone, handler: gift },
+   { method: "POST", path: "/packs/:id/buy", roles: anyone, handler: buy },
+ ];
+diff --git a/src/services/gifts.ts b/src/services/gifts.ts
+new file mode 100644
+index 0000000..19b6c33
+--- /dev/null
++++ b/src/services/gifts.ts
+@@ -0,0 +1,25 @@
++import { today } from "../clock.ts";
++import { balance, transferCredits } from "../repos/packs.ts";
++import { findUser, findUserByEmail } from "../repos/users.ts";
++import type { User } from "../store.ts";
++import { fail, ok, type Result } from "./result.ts";
++
++/** Most credits that can be gifted in one go. */
++export const MAX_GIFT = 50;
++
++/** Gives `count` of a member's usable credits to another member, found by email. */
++export function giftCredits(senderId: number, email: string, count: number): Result<{ to: User; count: number }> {
++  if (!Number.isInteger(count) || count < 1 || count > MAX_GIFT) {
++    return fail(`Choose a number of credits from 1 to ${MAX_GIFT}.`);
++  }
++  if (!email.trim()) return fail("Enter your friend's email address.");
++  const sender = findUser(senderId);
++  const to = findUserByEmail(email);
++  if (!sender) return fail("You need to be signed in to gift credits.");
++  if (!to || to.role !== "member") return fail("We couldn't find a member with that email address.");
++  if (to.id === sender.id) return fail("You can't gift credits to yourself.");
++  const day = today();
++  if (balance(sender.id, day) < count) return fail("You don't have that many credits to give.");
++  transferCredits(sender.id, to.id, count, day);
++  return ok({ to, count });
++}
+diff --git a/src/services/purchases.ts b/src/services/purchases.ts
+index ec316ca..72ffaad 100644
+--- a/src/services/purchases.ts
++++ b/src/services/purchases.ts
+@@ -12,7 +12,7 @@ export function priceFor(userId: number, joinedOn: string, packId: number): numb
+   if (!pack) return undefined;
+   if (pack.introOnly) return pack.price;
+   const daysSinceJoin = (Date.parse(today()) - Date.parse(joinedOn)) / 86_400_000;
+-  const firstRegular = !creditsFor(userId).some((c) => !findPack(c.packId)?.introOnly);
++  const firstRegular = !creditsFor(userId).some((c) => c.giftedBy === undefined && !findPack(c.packId)?.introOnly);
+   if (daysSinceJoin <= NEW_MEMBER_DAYS && firstRegular) return pack.price * (1 - NEW_MEMBER_DISCOUNT);
+   return pack.price;
+ }
+@@ -24,7 +24,7 @@ export function perClass(price: number, credits: number): number {
+ export function buyPack(user: { id: number; joinedOn: string }, packId: number): Result<Credit> {
+   const pack = findPack(packId);
+   if (!pack) return fail("That pack doesn't exist.");
+-  if (pack.introOnly && creditsFor(user.id).some((c) => c.packId === pack.id)) {
++  if (pack.introOnly && creditsFor(user.id).some((c) => c.packId === pack.id && c.giftedBy === undefined)) {
+     return fail("You've already used your intro week.");
+   }
+   const price = priceFor(user.id, user.joinedOn, packId) ?? pack.price;
+diff --git a/src/store.ts b/src/store.ts
+index 0c5903d..ef6826c 100644
+--- a/src/store.ts
++++ b/src/store.ts
+@@ -66,6 +66,8 @@ export type Credit = {
+   pricePaid: number;
+   purchasedOn: string;
+   expiresOn: string;
++  /** Set when the credits were gifted by another member rather than bought. */
++  giftedBy?: number;
+ };
+ 
+ export type Tables = {
+diff --git a/src/views/account.ts b/src/views/account.ts
+index 1970f40..81ca4d6 100644
+--- a/src/views/account.ts
++++ b/src/views/account.ts
+@@ -54,10 +54,21 @@ ${data.past.length
+ <h2>Packs</h2>
+ ${data.credits.length
+   ? html`<table><thead><tr><th>Pack</th><th>Bought</th><th>Left</th><th>Expires</th><th>Paid</th></tr></thead><tbody>${data.credits.map(
+-      ({ credit, pack, expired }) => html`<tr class="${expired ? "expired" : ""}"><td>${pack?.name ?? "Pack"}</td><td>${formatDay(credit.purchasedOn)}</td><td>${credit.remaining} of ${credit.total}</td><td>${expired ? "Expired" : formatDay(credit.expiresOn)}</td><td>${money(credit.pricePaid)}</td></tr>`,
++      ({ credit, pack, expired }) => html`<tr class="${expired ? "expired" : ""}"><td>${pack?.name ?? "Pack"}${credit.giftedBy ? " (gift)" : ""}</td><td>${formatDay(credit.purchasedOn)}</td><td>${credit.remaining} of ${credit.total}</td><td>${expired ? "Expired" : formatDay(credit.expiresOn)}</td><td>${money(credit.pricePaid)}</td></tr>`,
+     )}</tbody></table>`
+   : html`<p class="empty">You haven't bought a pack yet.</p>`}
+ 
++<h2>Gift credits</h2>
++${data.balance
++  ? html`<form class="stack" method="post" action="/account/gift">
++<label for="gift-email">Friend's email (they need a member account)</label>
++<input id="gift-email" name="email" type="email" required>
++<label for="gift-count">Credits to give</label>
++<input id="gift-count" name="count" type="number" min="1" max="${data.balance}" value="1" required>
++<button>Send credits</button>
++</form>`
++  : html`<p class="empty">You have no credits to give right now.</p>`}
++
+ <h2>Profile</h2>
+ ${error ? html`<p class="error" role="alert">${error}</p>` : ""}
+ <form class="stack" method="post" action="/account">
+diff --git a/test/gifts.test.ts b/test/gifts.test.ts
+new file mode 100644
+index 0000000..2d23bde
+--- /dev/null
++++ b/test/gifts.test.ts
+@@ -0,0 +1,76 @@
++import { beforeEach, test } from "node:test";
++import assert from "node:assert/strict";
++import { freshStudio, get, post, signInAs, startServer } from "./helpers.ts";
++import { today } from "../src/clock.ts";
++import { allCredits, balance } from "../src/repos/packs.ts";
++import { findUser } from "../src/repos/users.ts";
++import { giftCredits } from "../src/services/gifts.ts";
++import { buyPack, priceFor } from "../src/services/purchases.ts";
++
++const { url, server } = await startServer();
++test.after(() => server.close());
++beforeEach(() => freshStudio());
++
++test("gifting moves credits to the friend, found by email in any case", () => {
++  const result = giftCredits(1, "  Elias@Example.test ", 3);
++  assert.ok(result.ok);
++  assert.equal(balance(1, today()), 5);
++  assert.equal(balance(2, today()), 3);
++});
++
++test("the credits that expire last are gifted and keep their expiry", () => {
++  buyPack(findUser(1)!, 1); // 1 credit expiring 2026-04-08, after the seeded pack
++  const expiries = allCredits().filter((c) => c.userId === 1).map((c) => c.expiresOn);
++  assert.ok(giftCredits(1, "elias@example.test", 1).ok);
++  const gifted = allCredits().find((c) => c.userId === 2 && c.giftedBy === 1)!;
++  assert.equal(gifted.expiresOn, expiries.sort().at(-1));
++  assert.equal(gifted.pricePaid, 0);
++});
++
++test("a gift can span several of the sender's packs", () => {
++  buyPack(findUser(1)!, 1);
++  assert.ok(giftCredits(1, "elias@example.test", 9).ok);
++  assert.equal(balance(1, today()), 0);
++  assert.equal(balance(2, today()), 9);
++  assert.equal(allCredits().filter((c) => c.userId === 1 && c.total === 0).length, 0);
++});
++
++test("can't gift more than the balance, nothing moves", () => {
++  assert.equal(giftCredits(1, "elias@example.test", 9).ok, false);
++  assert.equal(giftCredits(2, "noor@example.test", 1).ok, false);
++  assert.equal(balance(1, today()), 8);
++});
++
++test("rejects bad counts, unknown emails, staff, and yourself", () => {
++  for (const n of [0, -1, 1.5, NaN]) assert.equal(giftCredits(1, "elias@example.test", n).ok, false);
++  assert.equal(giftCredits(1, "nobody@example.test", 1).ok, false);
++  assert.equal(giftCredits(1, "marisol@example.test", 1).ok, false);
++  assert.equal(giftCredits(1, "noor@example.test", 1).ok, false);
++  assert.equal(giftCredits(1, " ", 1).ok, false);
++  assert.equal(balance(1, today()), 8);
++});
++
++test("gifted credits don't use up the new-member discount or the intro week", () => {
++  giftCredits(1, "elias@example.test", 2);
++  const elias = findUser(2)!;
++  assert.ok(Math.abs(priceFor(2, elias.joinedOn, 3)! - 94.05) < 0.001);
++  assert.ok(giftCredits(1, "elias@example.test", 1).ok);
++});
++
++test("gifting from the account page", async () => {
++  const cookie = await signInAs(url, 1);
++  assert.match(await (await get(url, "/account", cookie)).text(), /Gift credits/);
++  const res = await post(url, "/account/gift", cookie, { email: "elias@example.test", count: "2" });
++  assert.equal(res.status, 303);
++  assert.match(decodeURIComponent(res.headers.get("location") ?? ""), /2 credits sent to Elias/);
++  const friend = await signInAs(url, 2);
++  assert.match(await (await get(url, "/account", friend)).text(), /Class credits: <strong>2<\/strong>/);
++});
++
++test("gifting needs a sign-in and shows errors as a flash", async () => {
++  const anon = await post(url, "/account/gift", "", { email: "elias@example.test", count: "1" });
++  assert.match(anon.headers.get("location") ?? "", /^\/login/);
++  const cookie = await signInAs(url, 1);
++  const res = await post(url, "/account/gift", cookie, { email: "nobody@example.test", count: "1" });
++  assert.match(decodeURIComponent(res.headers.get("location") ?? ""), /couldn't find a member/);
++});

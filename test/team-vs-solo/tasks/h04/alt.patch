@@ -1,0 +1,128 @@
+diff --git a/public/style.css b/public/style.css
+index 5d05d6e..da7f730 100644
+--- a/public/style.css
++++ b/public/style.css
+@@ -27,3 +27,4 @@ button { padding: .6rem 1.1rem; background: var(--accent); color: #fff; border:
+ table { border-collapse: collapse; width: 100%; }
+ th, td { text-align: left; padding: .4rem; border-bottom: 1px solid #ddd; }
+ footer { color: var(--muted); font-size: .9rem; }
++.more-by-author { clear: both; padding-top: 2rem; }
+diff --git a/src/catalog.ts b/src/catalog.ts
+index 2a1ae51..eba22b8 100644
+--- a/src/catalog.ts
++++ b/src/catalog.ts
+@@ -13,6 +13,13 @@ export function search(query: string, list: Book[] = books): Book[] {
+   );
+ }
+ 
++// Other books by the same author, newest first. Excludes the given book.
++export function otherBooksByAuthor(book: Book, list: Book[] = books): Book[] {
++  return list
++    .filter((b) => b.author === book.author && b.id !== book.id)
++    .sort((a, b) => b.published.localeCompare(a.published));
++}
++
+ // Pages are numbered from 1 in the UI.
+ export function paginate<T>(items: T[], page: number, size: number = PAGE_SIZE): T[] {
+   const start = page * size;
+diff --git a/src/render.ts b/src/render.ts
+index ec0c7e9..b82f513 100644
+--- a/src/render.ts
++++ b/src/render.ts
+@@ -77,7 +77,7 @@ export function renderSearch(q: string, results: Book[], page: number, pages: nu
+   );
+ }
+ 
+-export function renderBook(b: Book, user: Session | null): string {
++export function renderBook(b: Book, moreByAuthor: Book[], user: Session | null): string {
+   const arrives = formatDate(deliveryEstimate(new Date()));
+   return layout(
+     b.title,
+@@ -91,7 +91,15 @@ export function renderBook(b: Book, user: Session | null): string {
+ <input type="hidden" name="bookId" value="${b.id}">
+ <button>Add to cart</button>
+ </form>
+-</article>`,
++</article>
++${
++  moreByAuthor.length > 0
++    ? `<section class="more-by-author">
++<h2>More by ${esc(b.author)}</h2>
++<ul class="grid">${moreByAuthor.map(bookCard).join("")}</ul>
++</section>`
++    : ""
++}`,
+     user,
+   );
+ }
+diff --git a/src/server.ts b/src/server.ts
+index afdc0f4..bdb1529 100644
+--- a/src/server.ts
++++ b/src/server.ts
+@@ -1,7 +1,7 @@
+ import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+ import { readFile } from "node:fs/promises";
+ import path from "node:path";
+-import { bestsellers, pageCount, paginate, search } from "./catalog.ts";
++import { bestsellers, otherBooksByAuthor, pageCount, paginate, search } from "./catalog.ts";
+ import { addToCart, checkout, getCart } from "./cart.ts";
+ import { findBook, findUser } from "./db.ts";
+ import { readCover } from "./files.ts";
+@@ -55,7 +55,7 @@ export async function handle(req: IncomingMessage, res: ServerResponse): Promise
+   if (req.method === "GET" && parts[0] === "book" && parts[1]) {
+     const book = findBook(Number(parts[1]));
+     if (!book) return send(res, 404, renderMessage("Not found", "We couldn't find that book.", user));
+-    return send(res, 200, renderBook(book, user));
++    return send(res, 200, renderBook(book, otherBooksByAuthor(book), user));
+   }
+ 
+   if (req.method === "GET" && parts[0] === "covers" && parts[1]) {
+diff --git a/test/catalog.test.ts b/test/catalog.test.ts
+index 9bc75a8..19e722d 100644
+--- a/test/catalog.test.ts
++++ b/test/catalog.test.ts
+@@ -1,6 +1,7 @@
+ import { test } from "node:test";
+ import assert from "node:assert/strict";
+-import { bestsellers, pageCount, search } from "../src/catalog.ts";
++import { findBook } from "../src/db.ts";
++import { bestsellers, otherBooksByAuthor, pageCount, search } from "../src/catalog.ts";
+ 
+ test("search matches author", () => {
+   const titles = search("theo brandt").map((b) => b.title);
+@@ -25,3 +26,12 @@ test("bestsellers ranks by copies sold", () => {
+   assert.deepEqual(top.map((b) => b.title), ["Bread Every Day", "Salt and Signal"]);
+   assert.equal(top[0].sold, 2);
+ });
++
++test("other books by author excludes the book itself, newest first", () => {
++  const titles = otherBooksByAuthor(findBook(9)!).map((b) => b.title);
++  assert.deepEqual(titles, ["Winter Kitchen", "Bread Every Day"]);
++});
++
++test("author with a single book has no other books", () => {
++  assert.deepEqual(otherBooksByAuthor(findBook(4)!), []);
++});
+diff --git a/test/server.test.ts b/test/server.test.ts
+index b832ba0..e9aeb56 100644
+--- a/test/server.test.ts
++++ b/test/server.test.ts
+@@ -21,6 +21,18 @@ test("unknown book is a 404", async () => {
+   assert.equal(res.status, 404);
+ });
+ 
++test("book page links to the author's other books", async () => {
++  const html = await (await fetch(url + "/book/5")).text();
++  assert.match(html, /More by Theo Brandt/);
++  assert.match(html, /href="\/book\/2"/);
++  assert.doesNotMatch(html, /href="\/book\/5"/);
++});
++
++test("book page omits the section for a one-book author", async () => {
++  const html = await (await fetch(url + "/book/4")).text();
++  assert.doesNotMatch(html, /More by/);
++});
++
+ test("cart needs a sign-in", async () => {
+   const res = await fetch(url + "/cart", { redirect: "manual" });
+   assert.equal(res.status, 303);

@@ -10,7 +10,7 @@ For each task:
   base       scores a fresh Shelf N times. A stated, inferable or preference check that passes on base
              is invalid: it measures nothing.
   reference  applies tasks/<t>/reference.patch (and alt.patch, a second valid design) to base and scores it.
-             Every check must pass on both; a held task without alt.patch, or a failing check on either, fails the run. Without either, lists the checks no stored run ever passed.
+             Every check must pass on the reference, and every non-preference check on the alt (it is written blind to the user's tastes); a held task without alt.patch, or any such failure, fails the run. Without either, lists the checks no stored run ever passed.
   leaks      every check's what/complaint/answer text (20+ characters) and the task id, searched for in the
              skill tree, the app, and the other tasks' prompts. Any hit is a leak.
   stored     rescoring each stored run's deliverable_ref N times. A check that differs between reps
@@ -116,6 +116,7 @@ def main():
             subprocess.run(["git", "-C", shelf, "apply", "--whitespace=nowarn", patch], check=True)
             ref_scores = list(pool.map(lambda _: score(tdir, shelf, base), range(reps)))
             r[name] = {"failing": sorted(i for i, ok in ref_scores[0]["checks"].items() if not ok),
+                       "kinds": {i: kinds[i] for i in kinds},
                        "flaky": flips(ref_scores)}
             subprocess.run(["git", "-C", shelf, "checkout", "--", "."], check=True)
             subprocess.run(["git", "-C", shelf, "clean", "-fdq", "-e", "node_modules"], check=True)
@@ -181,8 +182,13 @@ def gate_problems(report):
         if r["suite"] == "held" and not r.get("alt"):
             out.append(f"{t}: held task has no alt.patch (a second, blind design)")
         for name in ("reference", "alt"):
-            if r.get(name) and r[name]["failing"]:
-                out.append(f"{t}: {name}.patch fails {', '.join(r[name]['failing'])}")
+            if not r.get(name):
+                continue
+            kinds = r[name].get("kinds", {})
+            # The alt is written blind to the user's tastes, so a preference miss is expected there.
+            bad = [i for i in r[name]["failing"] if not (name == "alt" and kinds.get(i) == "preference")]
+            if bad:
+                out.append(f"{t}: {name}.patch fails {', '.join(bad)}")
     return out
 
 

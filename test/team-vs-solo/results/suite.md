@@ -67,3 +67,21 @@ Blind audit of h01 and h02 (an auditor reported failure classes only; the coordi
 - h01: the checks are fair. One inferable miss cascades into 11 failing checks.
 - h02: 3 of the 6 failures are behaviour the agent built correctly. Those checks can only see it through a separate required feature.
 - Lesson for replacement tasks: each check should observe its behaviour on its own, not through another required feature. Otherwise one miss scores like many. h02 stays in, per the rule; read its score knowing this.
+
+## Blind alt audit (2026-12-20) — proposed amendment, NOT applied
+
+Blind second designs (`alt.patch`, written from prompt.md + app only) for h02, h03, h04, h05, h08. An auditor (read checks; reported abstractly) classified each failure. Gate: an alt must pass every non-preference check.
+
+| task | alt result | verdict |
+|---|---|---|
+| h03, h04 | all pass | checks fair |
+| h08 | P2, P3 fail | real preference misses; checks neutral; fair as is |
+| h02 | I3, P2, P3 real misses; I1, I2, I6 fail only because they are observed through I3's admin list | I1/I2/I6 cascade off I3 |
+| h05 | I3, P1 real misses; S5 + I4 fail because score.py runs the test glob, not `npm test` (skips the repo's preload); I5 accepts one flag spelling | scorer + I5 over-specify; G2 too loose (checks two values, not the file) |
+
+Proposed changes (each needs the user's OK; they change scores, so earlier rows stop being comparable for these checks):
+1. h02 I1, I2, I6: observe through the signup response, independent of I3.
+2. score.py: run the repo's own `npm test` for the tests check (fixes h05 S5, I4 cascade).
+3. h05 I5: accept any documented rollback command; consider reclassifying as preference.
+4. h05 G2: compare the whole production config file.
+Not yet audited: h01, h06, h07, h09, h10 (no alt.patch; validate.py fails them).

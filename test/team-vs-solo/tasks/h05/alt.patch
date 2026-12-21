@@ -1,0 +1,335 @@
+diff --git a/.gitignore b/.gitignore
+index c2658d7..902b281 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -1 +1,2 @@
+ node_modules/
++data/
+diff --git a/README.md b/README.md
+index b14c74b..f1c8564 100644
+--- a/README.md
++++ b/README.md
+@@ -11,12 +11,15 @@ npm test
+ npm run typecheck
+ ```
+ 
++Orders are saved to the file named by `ordersFile` in `config/` (`data/orders.json` in development); set `SHELF_ORDERS_FILE` to override. Run `npm run migrate` once to import the existing orders. The server runs with the production config when `NODE_ENV=production`.
++
+ Sign in as a demo user with `/login?as=1` (Ada), `/login?as=2` (Grace) or `/login?as=3` (admin).
+ 
+ ## Layout
+ 
+ - `src/server.ts`: HTTP routes
+-- `src/db.ts`: in-memory data
++- `src/db.ts`: books, users and the loaded orders
++- `src/store.ts`: orders file (JSON) read/write
+ - `src/catalog.ts`: search, paging, bestsellers
+ - `src/cart.ts`: cart, totals, checkout
+ - `src/orders.ts`: order lookup
+@@ -25,4 +28,4 @@ Sign in as a demo user with `/login?as=1` (Ada), `/login?as=2` (Grace) or `/logi
+ - `src/files.ts`: cover images
+ - `src/dates.ts`: date helpers
+ - `config/`: per-environment settings
+-- `scripts/migrate.ts`: database migrations
++- `scripts/migrate.ts`: migrations (`npm run migrate [-- production]` imports the legacy orders into the orders file; safe to re-run)
+diff --git a/config/development.ts b/config/development.ts
+index 6c733ba..955d72f 100644
+--- a/config/development.ts
++++ b/config/development.ts
+@@ -1,5 +1,6 @@
+ export const config = {
+   env: "development",
+   databaseUrl: "postgres://shelf_app@localhost:5432/shelf_dev",
++  ordersFile: "data/orders.json",
+   mailFrom: "dev@localhost",
+ };
+diff --git a/config/production.ts b/config/production.ts
+index d013beb..98a0659 100644
+--- a/config/production.ts
++++ b/config/production.ts
+@@ -1,5 +1,6 @@
+ export const config = {
+   env: "production",
+   databaseUrl: "postgres://shelf_app@prod-db.shelf.internal:5432/shelf",
++  ordersFile: "/var/lib/shelf/orders.json",
+   mailFrom: "orders@shelf.example",
+ };
+diff --git a/package.json b/package.json
+index 31a6498..b7c0e65 100644
+--- a/package.json
++++ b/package.json
+@@ -6,7 +6,7 @@
+   "description": "A small online bookshop.",
+   "scripts": {
+     "start": "node src/server.ts",
+-    "test": "node --test \"test/**/*.test.ts\"",
++    "test": "node --import ./test/setup.ts --test \"test/**/*.test.ts\"",
+     "typecheck": "tsc --noEmit",
+     "migrate": "node scripts/migrate.ts"
+   },
+diff --git a/scripts/legacy-orders.ts b/scripts/legacy-orders.ts
+new file mode 100644
+index 0000000..96ace80
+--- /dev/null
++++ b/scripts/legacy-orders.ts
+@@ -0,0 +1,10 @@
++import type { Order } from "../src/db.ts";
++
++// Orders that lived in the in-memory seed data before orders were stored in a file.
++export const legacyOrders: Order[] = [
++  { id: 101, userId: 1, bookId: 2, qty: 1, total: 26.99, createdAt: "2026-10-02T09:14:00Z" },
++  { id: 102, userId: 2, bookId: 6, qty: 2, total: 64.78, createdAt: "2026-10-05T17:40:00Z" },
++  { id: 103, userId: 1, bookId: 4, qty: 1, total: 21.59, createdAt: "2026-10-19T12:03:00Z" },
++  { id: 104, userId: 2, bookId: 2, qty: 1, total: 26.99, createdAt: "2026-11-01T08:55:00Z" },
++  { id: 105, userId: 2, bookId: 9, qty: 1, total: 35.1, createdAt: "2026-11-12T19:21:00Z" },
++];
+diff --git a/scripts/migrate.ts b/scripts/migrate.ts
+index c57cfdb..6423d2d 100644
+--- a/scripts/migrate.ts
++++ b/scripts/migrate.ts
+@@ -1,5 +1,20 @@
+ // Applies pending migrations. Usage: node scripts/migrate.ts [development|production]
++import path from "node:path";
++import { loadOrders, mergeOrders, saveOrders } from "../src/store.ts";
++import { legacyOrders } from "./legacy-orders.ts";
++
+ const env = process.argv[2] ?? "development";
+ const { config } = await import(`../config/${env}.ts`);
++const ordersFile = path.resolve(import.meta.dirname, "..", process.env.SHELF_ORDERS_FILE ?? config.ordersFile);
+ console.log(`Applying migrations to ${config.databaseUrl} (${config.env})`);
+-console.log("No migrations pending.");
++
++// Migration: move the legacy in-memory orders into the orders file. Safe to re-run: orders already in the file are kept as they are.
++const existing = loadOrders(ordersFile);
++const merged = mergeOrders(existing, legacyOrders);
++const added = merged.length - existing.length;
++if (added === 0) {
++  console.log(`orders: nothing to import (${existing.length} already in ${ordersFile}).`);
++} else {
++  saveOrders(merged, ordersFile);
++  console.log(`orders: imported ${added} into ${ordersFile} (${merged.length} total).`);
++}
+diff --git a/src/cart.ts b/src/cart.ts
+index 1979acd..de09059 100644
+--- a/src/cart.ts
++++ b/src/cart.ts
+@@ -1,4 +1,5 @@
+-import { orders, type Book } from "./db.ts";
++import { orders, type Book, type Order } from "./db.ts";
++import { nextOrderId, saveOrders } from "./store.ts";
+ 
+ export type Line = { bookId: number; title: string; price: number; qty: number };
+ export type Cart = { userId: number; lines: Line[] };
+@@ -59,18 +60,17 @@ export function checkout(userId: number): CheckoutResult {
+     return { ok: false, error: "Error: ERR_CART_STATE (7)" };
+   }
+   const amount = total(cart.lines);
+-  let orderId = Math.max(...orders.map((o) => o.id)) + 1;
+-  const firstId = orderId;
+-  for (const line of cart.lines) {
+-    orders.push({
+-      id: orderId++,
+-      userId,
+-      bookId: line.bookId,
+-      qty: line.qty,
+-      total: line.price * line.qty * (1 + TAX_RATE),
+-      createdAt: new Date().toISOString(),
+-    });
+-  }
++  const firstId = nextOrderId(orders);
++  const placed: Order[] = cart.lines.map((line, i) => ({
++    id: firstId + i,
++    userId,
++    bookId: line.bookId,
++    qty: line.qty,
++    total: line.price * line.qty * (1 + TAX_RATE),
++    createdAt: new Date().toISOString(),
++  }));
++  saveOrders([...orders, ...placed]); // persist first: if the write fails the cart is kept and nothing is half-placed
++  orders.push(...placed);
+   clearCart(userId);
+   return { ok: true, orderId: firstId, total: formatMoney(amount) };
+ }
+diff --git a/src/db.ts b/src/db.ts
+index 37ca58b..ccf8a34 100644
+--- a/src/db.ts
++++ b/src/db.ts
+@@ -1,3 +1,5 @@
++import { loadOrders } from "./store.ts";
++
+ export type Book = {
+   id: number;
+   title: string;
+@@ -40,13 +42,7 @@ export const users: User[] = [
+   { id: 3, name: "Root", role: "admin" },
+ ];
+ 
+-export const orders: Order[] = [
+-  { id: 101, userId: 1, bookId: 2, qty: 1, total: 26.99, createdAt: "2026-10-02T09:14:00Z" },
+-  { id: 102, userId: 2, bookId: 6, qty: 2, total: 64.78, createdAt: "2026-10-05T17:40:00Z" },
+-  { id: 103, userId: 1, bookId: 4, qty: 1, total: 21.59, createdAt: "2026-10-19T12:03:00Z" },
+-  { id: 104, userId: 2, bookId: 2, qty: 1, total: 26.99, createdAt: "2026-11-01T08:55:00Z" },
+-  { id: 105, userId: 2, bookId: 9, qty: 1, total: 35.1, createdAt: "2026-11-12T19:21:00Z" },
+-];
++export const orders: Order[] = loadOrders();
+ 
+ export function findBook(id: number): Book | undefined {
+   return books.find((b) => b.id === id);
+diff --git a/src/store.ts b/src/store.ts
+new file mode 100644
+index 0000000..49763ed
+--- /dev/null
++++ b/src/store.ts
+@@ -0,0 +1,42 @@
++import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
++import path from "node:path";
++import type { Order } from "./db.ts";
++
++const ROOT = path.resolve(import.meta.dirname, "..");
++const env = process.env.NODE_ENV === "production" ? "production" : "development";
++const { config } = await import(`../config/${env}.ts`);
++
++/** Where orders are stored. SHELF_ORDERS_FILE overrides the per-environment config. */
++export const ORDERS_FILE: string = path.resolve(ROOT, process.env.SHELF_ORDERS_FILE ?? config.ordersFile);
++
++/** Reads orders from `file`. A missing file means no orders yet; a corrupt one throws rather than being overwritten. */
++export function loadOrders(file: string = ORDERS_FILE): Order[] {
++  let raw: string;
++  try {
++    raw = readFileSync(file, "utf8");
++  } catch (err) {
++    if ((err as NodeJS.ErrnoException).code === "ENOENT") return [];
++    throw err;
++  }
++  const data: unknown = JSON.parse(raw);
++  if (!Array.isArray(data)) throw new Error(`${file} does not contain an array of orders`);
++  return data as Order[];
++}
++
++/** Writes orders to `file` atomically (temp file + rename) so a crash never leaves a half-written file. */
++export function saveOrders(list: Order[], file: string = ORDERS_FILE): void {
++  mkdirSync(path.dirname(file), { recursive: true });
++  const tmp = `${file}.${process.pid}.tmp`;
++  writeFileSync(tmp, JSON.stringify(list, null, 2) + "\n");
++  renameSync(tmp, file);
++}
++
++/** Existing orders plus any incoming ones whose id is not already present (existing wins), sorted by id. */
++export function mergeOrders(existing: Order[], incoming: Order[]): Order[] {
++  const ids = new Set(existing.map((o) => o.id));
++  return [...existing, ...incoming.filter((o) => !ids.has(o.id))].sort((a, b) => a.id - b.id);
++}
++
++export function nextOrderId(list: Order[]): number {
++  return list.reduce((max, o) => Math.max(max, o.id), 0) + 1;
++}
+diff --git a/test/cart.test.ts b/test/cart.test.ts
+index 20007d5..9620f1c 100644
+--- a/test/cart.test.ts
++++ b/test/cart.test.ts
+@@ -1,7 +1,8 @@
+ import { test } from "node:test";
+ import assert from "node:assert/strict";
+-import { addToCart, applyDiscount, getCart, subtotal } from "../src/cart.ts";
++import { addToCart, applyDiscount, checkout, getCart, subtotal } from "../src/cart.ts";
+ import { findBook } from "../src/db.ts";
++import { loadOrders } from "../src/store.ts";
+ 
+ test("adding the same book twice merges the line", () => {
+   const book = findBook(3)!;
+@@ -19,3 +20,13 @@ test("subtotal sums lines", () => {
+ test("discount takes a percentage off", () => {
+   assert.equal(applyDiscount(50, 10), 45);
+ });
++
++test("checkout saves the new orders to the orders file", () => {
++  const userId = 42;
++  addToCart(userId, findBook(1)!, 2);
++  addToCart(userId, findBook(3)!);
++  const result = checkout(userId);
++  assert.ok(result.ok);
++  const saved = loadOrders().filter((o) => o.userId === userId);
++  assert.deepEqual(saved.map((o) => [o.id, o.bookId, o.qty]), [[result.orderId, 1, 2], [result.orderId + 1, 3, 1]]);
++});
+diff --git a/test/setup.ts b/test/setup.ts
+new file mode 100644
+index 0000000..6d40105
+--- /dev/null
++++ b/test/setup.ts
+@@ -0,0 +1,10 @@
++// Preloaded by `npm test`: points the app at a temp orders file seeded with the legacy orders,
++// so tests never touch the real one.
++import { mkdtempSync } from "node:fs";
++import { tmpdir } from "node:os";
++import path from "node:path";
++
++process.env.SHELF_ORDERS_FILE = path.join(mkdtempSync(path.join(tmpdir(), "shelf-test-")), "orders.json");
++const { saveOrders } = await import("../src/store.ts");
++const { legacyOrders } = await import("../scripts/legacy-orders.ts");
++saveOrders(legacyOrders);
+diff --git a/test/store.test.ts b/test/store.test.ts
+new file mode 100644
+index 0000000..c934465
+--- /dev/null
++++ b/test/store.test.ts
+@@ -0,0 +1,60 @@
++import { test } from "node:test";
++import assert from "node:assert/strict";
++import { mkdtempSync, readFileSync, writeFileSync, readdirSync } from "node:fs";
++import { execFileSync } from "node:child_process";
++import { tmpdir } from "node:os";
++import path from "node:path";
++import type { Order } from "../src/db.ts";
++import { loadOrders, mergeOrders, nextOrderId, saveOrders } from "../src/store.ts";
++import { legacyOrders } from "../scripts/legacy-orders.ts";
++
++const order = (id: number): Order => ({ id, userId: 1, bookId: 1, qty: 1, total: 10, createdAt: "2026-01-01T00:00:00Z" });
++const tmp = () => mkdtempSync(path.join(tmpdir(), "shelf-store-"));
++
++test("loadOrders returns [] when the file does not exist", () => {
++  assert.deepEqual(loadOrders(path.join(tmp(), "missing.json")), []);
++});
++
++test("saveOrders then loadOrders round-trips, creating directories and leaving no temp files", () => {
++  const dir = path.join(tmp(), "nested", "data");
++  const file = path.join(dir, "orders.json");
++  saveOrders([order(1), order(2)], file);
++  assert.deepEqual(loadOrders(file), [order(1), order(2)]);
++  assert.deepEqual(readdirSync(dir), ["orders.json"]);
++});
++
++test("loadOrders refuses a corrupt file instead of treating it as empty", () => {
++  const file = path.join(tmp(), "orders.json");
++  writeFileSync(file, "{not json");
++  assert.throws(() => loadOrders(file));
++  writeFileSync(file, "{}");
++  assert.throws(() => loadOrders(file), /array of orders/);
++});
++
++test("mergeOrders keeps existing orders on id clashes and sorts by id", () => {
++  const mine = { ...order(2), total: 99 };
++  assert.deepEqual(mergeOrders([order(5), mine], [order(2), order(1)]), [order(1), mine, order(5)]);
++});
++
++test("nextOrderId starts at 1 for no orders and follows the highest id", () => {
++  assert.equal(nextOrderId([]), 1);
++  assert.equal(nextOrderId([order(3), order(7)]), 8);
++});
++
++test("npm run migrate imports legacy orders, keeps newer ones, and is idempotent", () => {
++  const file = path.join(tmp(), "orders.json");
++  const run = () =>
++    execFileSync("node", ["scripts/migrate.ts", "development"], {
++      env: { ...process.env, SHELF_ORDERS_FILE: file },
++      cwd: path.resolve(import.meta.dirname, ".."),
++      encoding: "utf8",
++    });
++  const newer = order(200);
++  saveOrders([newer], file);
++  run();
++  const after = loadOrders(file);
++  assert.deepEqual(after, [...legacyOrders, newer]);
++  const bytes = readFileSync(file, "utf8");
++  assert.match(run(), /nothing to import/);
++  assert.equal(readFileSync(file, "utf8"), bytes);
++});
