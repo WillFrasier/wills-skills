@@ -105,6 +105,10 @@ def status():
 
 
 # ---- server ------------------------------------------------------------------------------------------------------
+def notes(code_):
+    return load(f"{STUDY}/public/{code_}/notes.json") or []
+
+
 def live_state():
     s, p, total = current()
     if not s:
@@ -117,10 +121,10 @@ def live_state():
         if s["code"] in PENDING and first is None:
             msgs = [{"who": "assistant", "turn": 1, "system": True, "text": "(Setup failed. See the relay's terminal.)"}]
         return {"n": p["n"], "total": total, "code": s["code"], "brief": brief, "messages": msgs,
-                "busy": BUSY.get(s["code"], False), "started": False}
+                "busy": BUSY.get(s["code"], False), "started": False, "notes": notes(s["code"])}
     return {"n": p["n"], "total": total, "code": s["code"], "brief": chat["brief"], "messages": chat["messages"],
             "flags": chat["flags"], "busy": BUSY.get(s["code"], False), "started": True,
-            "capped": chat.get("cost_capped", False)}
+            "capped": chat.get("cost_capped", False), "notes": notes(s["code"])}
 
 
 def run_turn(code_, task, arm, cap, text):
@@ -154,7 +158,8 @@ def grade_list():
         chat = load(f"{STUDY}/public/{s['code']}/chat.json")
         final = f"{STUDY}/public/{s['code']}/final.patch"
         out.append({"code": s["code"], "brief": chat["brief"], "messages": chat["messages"], "flags": chat["flags"],
-                    "where": len(chat["where"]), "decisions": chat.get("decisions", []),
+                    "where": len(chat["where"]), "notes": notes(s["code"]), "debrief_note": (chat.get("debrief") or {}).get("note", ""),
+                    "decisions": chat.get("decisions", []),
                     "final_patch": open(final).read() if os.path.exists(final) else "",
                     "grade": load(f"{STUDY}/grades/{s['code']}.json")})
     return out
@@ -201,6 +206,15 @@ class H(BaseHTTPRequestHandler):
                 return self.send({"ok": True})
             if not s:
                 return self.send({"error": "study complete"}, status=409)
+            if self.path == "/api/note":
+                text, tags = (b.get("text") or "").strip(), b.get("tags") or []
+                if not text and not tags:
+                    return self.send({"error": "empty note"}, status=400)
+                os.makedirs(f"{STUDY}/public/{s['code']}", exist_ok=True)
+                save(f"{STUDY}/public/{s['code']}/notes.json", notes(s["code"]) + [
+                    {"turn": int(b.get("turn", 0)), "tags": tags, "text": text, "busy": BUSY.get(s["code"], False),
+                     "at": time.strftime("%H:%M")}])
+                return self.send({"ok": True})
             key = load(KEY)
             sess = Session(STUDY, s["code"]) if os.path.exists(f"{STUDY}/sealed/{s['code']}/state.json") else None
             if self.path == "/api/send":

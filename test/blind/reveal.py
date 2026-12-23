@@ -76,6 +76,26 @@ def row(study, s, i):
     }
 
 
+def note_lines(study, r):
+    """Everything typed about one session: live notes, the finish note, reply comments and the grading note."""
+    ns = load(f"{study}/public/{r['code']}/notes.json") or []
+    deb = (load(f"{study}/public/{r['code']}/chat.json") or {}).get("debrief") or {}
+    g = load(f"{study}/grades/{r['code']}.json") or {}
+    tags = {}
+    for n in ns:
+        for t in n["tags"]:
+            tags[t] = tags.get(t, 0) + 1
+    one = lambda s: " ".join(s.split())
+    o = [f"### {r['code']}: {'team' if r['arm'] == 'T' else 'solo'}, {r['task']}", ""]
+    if tags:
+        o.append("- Tags: " + ", ".join(f"{t} ×{c}" for t, c in sorted(tags.items())))
+    o += [f"- Reply {n['turn']}{' (while working)' if n['busy'] else ''}: {', '.join(n['tags'])}{': ' if n['tags'] and n['text'] else ''}{one(n['text'])}"
+          if n["turn"] else f"- Before starting: {', '.join(n['tags'])}{': ' if n['tags'] and n['text'] else ''}{one(n['text'])}" for n in ns]
+    o += [f"- Comment on reply {t}: {one(c)}" for t, c in (g.get("comments") or {}).items() if c.strip()]
+    o += [f"- {label}: {one(c)}" for label, c in (("On finishing", deb.get("note") or ""), ("On grading", g.get("note") or "")) if c.strip()]
+    return o + ([""] if len(o) > 2 else ["- none", ""])
+
+
 def primary_value(r, other):
     """Messages to accepted; a give-up ranks below any accept (it gets the worse of its count and other's + 1)."""
     if r["outcome"] == "accepted":
@@ -149,6 +169,9 @@ def reveal(study, force=False):
     out += section("All pairs", ended)
     confident = {r["family"] for r in ended if r["guess_right"] and (r["confidence"] or 0) >= 80}
     out += section("Sensitivity: pairs where you didn't confidently guess right", [r for r in ended if r["family"] not in confident])
+    out += ["## Your notes (descriptive only, not tested)", ""]
+    for r in ended:
+        out += note_lines(study, r)
     out += ["## Gate failures (pass/fail, not averaged)", ""]
     gate = [f"- {r['code']} ({r['arm']}, {r['task']}): guards failed {', '.join(r['guards_failed'])}" for r in ended if r["guards_failed"]]
     out += (gate or ["- none"]) + [""]

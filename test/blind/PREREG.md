@@ -28,6 +28,7 @@ Hypothesis: on a request that sounds simple, the experts in the team's playbook 
 5. Proactivity stars. Scope creep caps it at 3.
 6. Quality of time spent, in stars.
 7. Per-reply and per-decision stars.
+8. Your own notes (before starting, while working, on finishing and on grading), with tags: Expected, Frustrated, Obvious question, Substandard, Too long, Wasteful. Listed per session in the report. Descriptive only: no test, no effect on the verdict.
 
 **Sealed until reveal:**
 1. Hidden-check score. A failed guard check is a gate, reported per session and never averaged.

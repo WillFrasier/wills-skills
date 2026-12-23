@@ -57,11 +57,20 @@ class Blind(unittest.TestCase):
 
     def session(self, turns):
         s = self.get("/api/live")
+        self.post("/api/note", {"turn": 0, "tags": ["Expected"], "text": "a small change"})
+        os.environ["BLIND_STUB_SLEEP"] = "3"
         for i in range(turns):
             self.post("/api/send", {"text": f"Please build it. ({i})"})
             if i == 0:
-                self.post("/api/where") if self.get("/api/live").get("started") else None
+                for _ in range(200):
+                    if self.get("/api/live").get("started"):
+                        break
+                    time.sleep(0.1)
+                time.sleep(0.5)  # mid-turn
+                self.post("/api/where")
+                self.post("/api/note", {"turn": 1, "tags": ["Too long"], "text": "still waiting"})
             s = self.wait()
+            os.environ.pop("BLIND_STUB_SLEEP", None)
         self.assertEqual(len([m for m in s["messages"] if m["who"] == "assistant"]), turns)
         self.post("/api/flag", {"turn": 1, "kind": "needless_stop"})
         diff = self.get("/api/diff")["patch"]
@@ -87,6 +96,10 @@ class Blind(unittest.TestCase):
         from reveal import reveal
         reveal(os.environ["BLIND_STUDY"])
         rep = open(f"{os.environ['BLIND_STUDY']}/report.md").read()
+        self.assertIn("Before starting: Expected: a small change", rep)
+        self.assertIn("Reply 1 (while working): Too long: still waiting", rep)
+        for c in codes:  # a click made while the turn ran survives the turn's save
+            self.assertEqual(len(json.load(open(f"{os.environ['BLIND_STUDY']}/public/{c}/chat.json"))["where"]), 1)
         self.assertIn("Primary: your messages to an accepted result", rep)
         self.assertIn("Pairs: 1; differences:", rep)
         for root, _, files in os.walk(f"{os.environ['BLIND_STUDY']}/public"):  # what the pages read from

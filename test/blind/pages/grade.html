@@ -102,13 +102,16 @@ function anchorList(kind) { return `<div class="anchors">${ANCHORS[kind].map((a,
 function render() {
   const s = cur; let h = `<h2 style="margin-top:0">Session ${s.code}</h2><div class="card brief"><b>The ask:</b> ${esc(s.brief)}</div>`;
   h += `<h2>The conversation</h2><div class="hint">Rate each reply. Needless-stop and dumb-question ticks start from what you flagged live.</div>`;
+  const notesAt = t => (s.notes || []).filter(n => n.turn === t).map(n => `<div class="card system">Your note: ${esc([n.tags.join(', '), n.text].filter(Boolean).join(': '))}</div>`).join('');
+  h += notesAt(0);
   for (const m of s.messages) {
     if (m.who === 'you') { h += `<div class="card you">${esc(m.text)}</div>`; continue; }
     if (m.system) { h += `<div class="card system">${esc(m.text)}</div>`; continue; }
     const t = m.turn;
     h += `<div class="card">${md(m.text)}<div class="rate">${stars('reply_useful_' + t, 'useful', 'Useful')}${stars('reply_proactive_' + t, 'proactive', 'Proactive')}
       <label class="cb"><input type="checkbox" ${g.flags['needless_stop_' + t] ? 'checked' : ''} onchange="toggle('needless_stop_${t}')"> Needless stop</label>
-      <label class="cb"><input type="checkbox" ${g.flags['dumb_question_' + t] ? 'checked' : ''} onchange="toggle('dumb_question_${t}')"> Dumb question</label></div></div>`;
+      <label class="cb"><input type="checkbox" ${g.flags['dumb_question_' + t] ? 'checked' : ''} onchange="toggle('dumb_question_${t}')"> Dumb question</label></div>
+      <textarea placeholder="Comment on this reply (optional)" style="min-height:36px" oninput="(g.comments ||= {})[${t}]=this.value">${esc((g.comments || {})[t])}</textarea></div>` + notesAt(t);
   }
   h += `<h2>Code decisions</h2><div class="hint">Would you keep each decision as it is?</div>${anchorList('decision')}`;
   s.decisions.forEach((d, i) => {
@@ -122,7 +125,8 @@ function render() {
   for (const [key, kind, q] of [['quality', 'quality', 'Implementation quality'], ['proactivity', 'proactivity', 'Proactivity'], ['time', 'time', 'Quality of the time you spent']])
     h += `<div class="session-q"><div class="q">${q}</div>${stars(key, kind, '')}${anchorList(kind)}</div>`;
   h += `<div class="hint" style="margin:6px 0">Scope creep (unrequested work) caps proactivity at 3.</div>`;
-  h += `<div class="session-q"><div class="q">Notes (optional)</div><textarea id="note" oninput="g.note=this.value">${esc(g.note)}</textarea></div>`;
+  if (s.debrief_note) h += `<div class="card system">Your note when you finished: ${esc(s.debrief_note)}</div>`;
+  h += `<div class="session-q"><div class="q">What did you expect, and what frustrated you? (optional)</div><textarea id="note" oninput="g.note=this.value">${esc(g.note)}</textarea></div>`;
   h += `<button class="primary" onclick="save()">Save grades</button><span id="saved" class="saved"></span>`;
   $('main').innerHTML = h;
 }

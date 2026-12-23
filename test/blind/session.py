@@ -131,6 +131,7 @@ class Session:
             if st["sid"] not in st["session_ids"]:
                 st["session_ids"].append(st["sid"])
         killed = harness.kill_strays(d)
+        self.chat = load(f"{self.public}/chat.json")  # keep what was clicked while this turn ran
         said = out.get("result", "") or ""
         cum = out.get("total_cost_usd", st["cost_cum"]) or st["cost_cum"]
         patch = self.diff()
@@ -182,11 +183,11 @@ class Session:
     # ---- live-only signals -------------------------------------------------------------------------------------
     def where(self):
         self.chat["where"].append({"after_turn": len(self.state["turns"]), "busy": True})
-        self._save()
+        save(f"{self.public}/chat.json", self.chat)  # chat only: a running turn owns state.json
 
     def flag(self, turn, kind):
         self.chat["flags"].append({"turn": turn, "kind": kind})
-        self._save()
+        save(f"{self.public}/chat.json", self.chat)
 
     # ---- end ---------------------------------------------------------------------------------------------------
     def end(self, outcome, debrief):

@@ -12,7 +12,7 @@
   header h1 { font-size:16px; margin:0; }
   header .code { color:var(--muted); font-family:ui-monospace, monospace; }
   header .spacer { flex:1; }
-  main { max-width:860px; margin:0 auto; padding:20px 24px 200px; }
+  main { max-width:860px; margin:0 auto; padding:20px 24px 310px; }
   .brief { background:#fffbe8; border:1px solid #efe3b0; border-radius:10px; padding:14px 16px; margin-bottom:20px; }
   .brief b { display:block; font-size:12px; text-transform:uppercase; letter-spacing:.04em; color:#8a7a2c; margin-bottom:4px; }
   .msg { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; margin:12px 0; }
@@ -36,6 +36,9 @@
   textarea { width:100%; min-height:72px; font:inherit; padding:10px; border:1px solid var(--line); border-radius:8px; resize:vertical; }
   .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
   .working { color:var(--muted); }
+  .note { border-left:3px solid var(--warn); padding:2px 10px; margin:6px 0 6px 80px; font-size:13px; color:var(--muted); white-space:pre-wrap; }
+  .notebar { border:1px dashed var(--line); border-radius:8px; padding:8px; display:flex; flex-direction:column; gap:6px; }
+  .notebar input { flex:1; min-width:220px; font:inherit; padding:6px 10px; border:1px solid var(--line); border-radius:8px; }
   .dots::after { content:"…"; animation: blink 1.4s infinite; }
   @keyframes blink { 50% { opacity:.2; } }
   dialog { border:1px solid var(--line); border-radius:12px; padding:20px 24px; max-width:560px; }
@@ -62,6 +65,10 @@
 
 <div class="composer" id="composer">
   <div class="inner">
+    <div class="notebar">
+      <div class="row"><span class="hint">Private note, never sent to the assistant<span id="noteAbout"></span></span><span id="tags" class="row"></span></div>
+      <div class="row"><input id="noteText"><button onclick="saveNote()">Save note</button></div>
+    </div>
     <textarea id="text" placeholder="Write to the assistant the way you normally would. Ctrl/Cmd+Enter sends."></textarea>
     <div class="row">
       <button class="primary" id="sendBtn" onclick="send()">Send</button>
@@ -83,14 +90,16 @@
   <label>How much mental effort did it take you to get this to done?</label>
   <div class="scale" id="effort"></div>
   <div class="hint">1 = very, very low effort · 5 = neither low nor high · 9 = very, very high effort</div>
-  <label>Anything to note? (optional)</label>
+  <label>What did you expect, what did you get, and what frustrated you? (optional)</label>
   <textarea id="note" style="min-height:56px"></textarea>
   <div class="row" style="margin-top:16px"><button class="primary" onclick="end()">Finish session</button><button onclick="document.getElementById('end').close()">Back</button></div>
 </dialog>
 
 <script>
-let state = null, wasBusy = false, outcome = null, picks = {};
+let state = null, wasBusy = false, outcome = null, picks = {}, noteTurn = null, noteCode = null;
+const TAGS = ['Expected', 'Frustrated', 'Obvious question', 'Substandard', 'Too long', 'Wasteful'];
 const $ = id => document.getElementById(id);
+for (const t of TAGS) { const b = document.createElement('button'); b.className = 'small'; b.textContent = t; b.onclick = () => b.classList.toggle('on'); $('tags').appendChild(b); }
 for (let i = 1; i <= 9; i++) { const b = document.createElement('button'); b.textContent = i; b.dataset.v = i; $('effort').appendChild(b); }
 for (const g of ['guess', 'confidence', 'effort']) $(g).addEventListener('click', e => {
   if (!e.target.dataset.v) return;
@@ -123,19 +132,37 @@ function render() {
   $('title').textContent = `Session ${state.n} of ${state.total}`;
   $('code').textContent = state.code;
   let h = `<div class="brief"><b>What you want built</b>${esc(state.brief)}<div class="hint" style="margin-top:6px">Ask for it in your own words. Work with it until you'd accept the result, or give up.</div></div>`;
+  const notesAt = t => (state.notes || []).filter(n => n.turn === t).map(n => `<div class="note">${esc([n.tags.join(', '), n.text].filter(Boolean).join(': '))}</div>`).join('');
+  h += notesAt(0);
   for (const msg of state.messages) {
     if (msg.who === 'you') { h += `<div class="msg you">${esc(msg.text)}</div>`; continue; }
     const fl = msg.system ? '' : `<span class="flags">
       <button class="small ${flagged(msg.turn,'needless_stop') ? 'on' : ''}" onclick="flag(${msg.turn},'needless_stop')" title="It stopped and waited when it should have carried on">Needless stop</button>
-      <button class="small ${flagged(msg.turn,'dumb_question') ? 'on' : ''}" onclick="flag(${msg.turn},'dumb_question')" title="It asked something it could have worked out from the code or your ask">Dumb question</button></span>`;
-    h += `<div class="msg ${msg.system ? 'system' : ''}"><div class="who">Assistant${fl}</div>${md(msg.text)}</div>`;
+      <button class="small ${flagged(msg.turn,'dumb_question') ? 'on' : ''}" onclick="flag(${msg.turn},'dumb_question')" title="It asked something it could have worked out from the code or your ask">Dumb question</button>
+      <button class="small" onclick="noteOn(${msg.turn})">Note</button></span>`;
+    h += `<div class="msg ${msg.system ? 'system' : ''}"><div class="who">Assistant${fl}</div>${md(msg.text)}</div>` + notesAt(msg.turn);
   }
+  const last = lastReply();
+  if (last < Math.max(0, ...state.messages.map(x => x.turn))) h += notesAt(last + 1);
   m.innerHTML = h;
+  if (noteCode !== state.code) { noteCode = state.code; noteTurn = null; $('noteText').value = ''; [...$('tags').children].forEach(c => c.classList.remove('on')); }
+  $('noteText').placeholder = state.messages.length ? 'What bothered you, or what did you expect instead?' : 'Before you start: what do you expect to get?';
+  $('noteAbout').textContent = noteTurn ? ` · about reply ${noteTurn}` : '';
   $('sendBtn').disabled = state.busy;
   $('whereBtn').disabled = !state.busy;
   $('working').innerHTML = state.busy ? '<span class="dots">Working</span> You can do something else. This tab will tell you when it replies.' : '';
 }
 
+// a note is about the latest reply (or the one still being written), unless a reply's Note button picked another
+function lastReply() { return Math.max(0, ...state.messages.filter(x => x.who !== 'you').map(x => x.turn)); }
+function noteOn(turn) { noteTurn = turn; render(); $('noteText').focus(); }
+async function saveNote() {
+  if (!state || state.done) return;
+  const tags = [...$('tags').children].filter(c => c.classList.contains('on')).map(c => c.textContent);
+  const text = $('noteText').value.trim(); if (!text && !tags.length) return;
+  const turn = noteTurn ?? Math.max(0, ...state.messages.map(x => x.turn));
+  if (await post('/api/note', {turn, tags, text})) { $('noteText').value = ''; noteTurn = null; [...$('tags').children].forEach(c => c.classList.remove('on')); poll(); }
+}
 async function poll() {
   const r = await fetch('/api/live'); const s = await r.json();
   const grew = !state || s.messages?.length !== state.messages?.length;
@@ -179,6 +206,7 @@ async function toggleDiff() {
   $('diffText').innerHTML = esc(p).split('\n').map(l => l.startsWith('+') && !l.startsWith('+++') ? `<span class="add">${l}</span>` : l.startsWith('-') && !l.startsWith('---') ? `<span class="del">${l}</span>` : l.startsWith('@@') ? `<span class="hunk">${l}</span>` : l).join('\n');
   d.style.display = 'block';
 }
+$('noteText').addEventListener('keydown', e => { if (e.key === 'Enter') saveNote(); });
 $('text').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) send(); });
 poll(); setInterval(poll, 3000);
 </script>

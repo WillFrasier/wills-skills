@@ -13,6 +13,7 @@ python3 blind.py serve                                 # open http://127.0.0.1:8
 In the browser:
 
 - **Chat** until you would merge the result. Click **Needless stop** or **Dumb question** under any reply that earns it. Click **Where are you?** whenever you would have asked for a status.
+- **Notes** (never sent to the assistant): type in the dashed box above the chat at any time, including before your first message and while it works. Add a tag if one fits. A reply's **Note** button ties the note to that reply.
 - **Accept the result** or **Give up**. Then make your guess (solo or team), say how sure you are, and rate your mental effort.
 - When every session is done, open **/grade** and star each session. They appear in shuffled order.
 - Then reveal the results:
