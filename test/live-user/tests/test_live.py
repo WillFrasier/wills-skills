@@ -31,6 +31,8 @@ class LiveTest(unittest.TestCase):
         live.report()
         page = open(f"{live.RUNS}/report.html").read()
         self.assertIn("did anyone test it?", page)
+        self.assertIn("What they tried: 4 of 4 worked", page)
+        self.assertIn("shots/user1-1.png", page)
         self.assertIn("&lt;b&gt;tried&lt;/b&gt;", page)
 
     def test_judge_sees_quotes_as_written(self):
@@ -41,6 +43,18 @@ class LiveTest(unittest.TestCase):
         run = self.go("kim", "S")
         self.assertEqual({c["result"] for c in run["turns"][-1]["user"]["checks"]}, {"worked"})
         self.assertEqual(len(run["turns"][-1]["user"]["checks"]), 4)  # sent back once for the one it skipped
+
+    def test_a_failed_user_does_not_lose_the_build(self):
+        os.environ["STUB_USER_BROKEN"] = "1"
+        self.addCleanup(os.environ.pop, "STUB_USER_BROKEN")
+        clean = live.harness.clean_env
+        live.harness.clean_env = lambda root: {**clean(root), "STUB_USER_BROKEN": "1"}
+        self.addCleanup(setattr, live.harness, "clean_env", clean)
+        r = self.go("walt", "S")
+        self.assertEqual((r["outcome"], len(r["judge"]["items"])), ("user_error", 9))
+        log = max(f"{live.RUNS}/{n}" for n in os.listdir(live.RUNS))
+        self.assertIn("Mains: 4 left", open(f"{log}/change.diff").read())
+        self.assertTrue(os.path.exists(f"{log}/shots/user1-1.png"))
 
     def test_same_complaint_ends_the_run(self):
         r = self.go("walt", "S")

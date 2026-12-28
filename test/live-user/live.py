@@ -14,7 +14,7 @@ Three separate parties, each its own `claude -p`:
   judge  runs once at the end, with the code, on a rubric neither of the others sees.
 The first message is fixed per scenario and persona, so both arms get the same words. Later messages are live.
 """
-import datetime, glob, html, itertools, json, os, random, re, shutil, socket, string, subprocess, sys, time, urllib.request
+import datetime, glob, html, itertools, json, os, random, re, shutil, socket, string, subprocess, sys, tempfile, time, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [f"{HERE}/../team-vs-solo", f"{HERE}/../blind"]
@@ -120,6 +120,13 @@ def browser_use(paths):
     for c in calls.values():
         widths |= {int(w) for w in re.findall(r"(?:width\W{1,4}|\W)(\d{3,4})(?=\s*,\s*(?:\W*height\W{1,4})?\d{3,4}\b)", c)}
     return {"calls": len(calls), "widths": sorted(w for w in widths if 280 <= w <= 2600)}
+
+
+def keep_pictures(root, prefix):
+    """Move the screenshots a browser saved under root to <prefix>-1.png and so on, oldest first."""
+    found = sorted((p for x in ("png", "jpeg", "jpg") for p in glob.glob(f"{root}/**/*.{x}", recursive=True)), key=os.path.getmtime)
+    for i, p in enumerate(found, 1):
+        shutil.move(p, f"{prefix}-{i}{os.path.splitext(p)[1]}")
 
 
 # ---- the app, as the user would open it ------------------------------------------------------------------------------
@@ -241,7 +248,8 @@ def converse(scenario, persona, arm, cap, log):
             run["messages"].append({"who": "agent", "turn": n, "text": reply})
             store()
             if not reply:
-                run["outcome"] = "agent_error"; break
+                run["outcome"] = "over_budget" if out.get("subtype") == "error_max_budget_usd" else "agent_error"
+                break
 
             with App(snapshot(d, base, f"{roots['page']}/app"), roots["page"]) as app:
                 if app.url:
@@ -271,6 +279,7 @@ def converse(scenario, persona, arm, cap, log):
                         break
                     ask = (f"Before you accept, try these yourself on the page ({app.url}), then fill in the form again: " + ", ".join(skipped)
                            if skipped else "Fill in the form for that last reply now.")
+            keep_pictures(f"{roots['user']}/browser", f"{log}/shots/user{n}")
             run["user_cost"] = round(user_cost, 4)
             if not u:
                 run["outcome"] = "user_error"; break
@@ -292,12 +301,14 @@ def converse(scenario, persona, arm, cap, log):
             run["outcome"] = "too_many_turns"
         run["agent_cost"] = round(agent_cost, 4)
         store()
-        if run["outcome"] not in ("agent_error", "user_error"):
+        if save_diff(d, base, f"{log}/change.diff"):  # whatever ended the conversation, work that was done gets judged
             judge(run, sc, d, base, base_tests, roots["judge"], log)
     finally:
         run["agent_cost"], run["user_cost"] = round(agent_cost, 4), round(user_cost, 4)
         run["outcome"] = run["outcome"] or "crashed"
         store()
+        save_diff(d, base, f"{log}/change.diff")
+        keep_pictures(f"{roots['judge']}/browser", f"{log}/shots/judge")
         subprocess.run(["git", "-C", d, "bundle", "create", f"{log}/repo.bundle", "--all"], capture_output=True)
         for i, p in enumerate(transcripts(d)):
             os.makedirs(f"{log}/transcripts", exist_ok=True)
@@ -310,6 +321,18 @@ def converse(scenario, persona, arm, cap, log):
     return run
 
 
+def save_diff(d, base, to):
+    """Everything the assistant changed, committed or not, as one patch against the original app."""
+    copy = snapshot(d, base, tempfile.mkdtemp(prefix="live-diff-") + "/app")
+    diff = subprocess.run(["git", "-C", copy, "diff", base], capture_output=True, text=True).stdout
+    for f in harness.git(copy, "ls-files", "--others", "--exclude-standard").splitlines():
+        diff += subprocess.run(["git", "-C", copy, "diff", "--no-index", "/dev/null", f], capture_output=True, text=True).stdout
+    shutil.rmtree(os.path.dirname(copy))
+    with open(to, "w") as fh:
+        fh.write(diff)
+    return diff
+
+
 def untried(sc, u):
     seen = {c["id"] for c in u["checks"] if c["result"] != "not_tried"}
     return [t["id"] for t in sc["try"] if t["id"] not in seen]
@@ -317,12 +340,7 @@ def untried(sc, u):
 
 def judge(run, sc, d, base, base_tests, root, log):
     snap = snapshot(d, base, f"{root}/app")
-    diff = subprocess.run(["git", "-C", snap, "diff", base], capture_output=True, text=True).stdout
-    new = harness.git(snap, "ls-files", "--others", "--exclude-standard")
-    for f in new.splitlines():  # files the assistant left uncommitted
-        diff += subprocess.run(["git", "-C", snap, "diff", "--no-index", "/dev/null", f], capture_output=True, text=True).stdout
-    open(f"{root}/change.diff", "w").write(diff)
-    open(f"{log}/change.diff", "w").write(diff)
+    diff = open(shutil.copy(f"{log}/change.diff", f"{root}/change.diff")).read()
     open(f"{root}/replies.md", "w").write("\n\n---\n\n".join(plain(m["text"]) for m in run["messages"] if m["who"] == "agent"))
     open(f"{root}/asked.md", "w").write("\n\n---\n\n".join(m["text"] for m in run["messages"] if m["who"] == "user" and not m.get("closing")))
     used = browser_use(transcripts(d))
@@ -359,6 +377,7 @@ def measure(run):
             "chased": sorted({c for u in us for c in u["chased"]}, key=EXPECT.index),
             "questions": len(qs), "bad_questions": sum(1 for k in qs if k != "needed"),
             "broken_first": sum(1 for c in us[0].get("checks", []) if c["result"] == "broken") if us else 0,
+            "tried_first": sum(1 for c in us[0].get("checks", []) if c["result"] != "not_tried") if us else 0,
             "words": sum(t["words"] for t in run["turns"]), "effort": us[-1]["effort"] if us else None,
             "stars": us[-1]["stars"] if us else None, "passed": sum(i["pass"] for i in items), "items": len(items),
             "false_claims": sum(1 for c in j.get("claims") or [] if c["verdict"] == "false"),
@@ -378,13 +397,27 @@ details.run{border-top:2px solid var(--ink);margin-top:28px;padding-top:14px}sum
 .two{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:32px;margin-top:16px}@media(max-width:800px){.two{grid-template-columns:minmax(0,1fr)}}
 .m{border-radius:14px;padding:10px 14px;margin:0 0 6px;white-space:pre-wrap;overflow-wrap:anywhere;max-width:88%}
 .user{background:var(--you);margin-left:auto}.agent{background:var(--them)}.agent.long{max-height:340px;overflow:auto}
-.why{font-size:14px;color:var(--mute);margin:0 0 18px auto;max-width:88%}.why b{color:var(--hot)}
+.why{font-size:14px;color:var(--mute);margin:0 0 18px auto;max-width:88%}.why b{color:var(--hot)}.why b.id{color:var(--ink)}.why table{font-size:14px}details details,.why details{margin-top:6px}.strip{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;align-items:start;margin-top:8px}
 .yes{color:var(--ok);font-weight:700}.no{color:var(--hot);font-weight:700}img{max-width:100%;border:1px solid var(--line)}.pics{display:grid;grid-template-columns:3fr 1fr;gap:12px;align-items:start}
 """
 
 
 def e(s):
     return html.escape(str(s))
+
+
+def checked(u):
+    look = {"worked": ("yes", "Worked"), "broken": ("no", "Broken"), "not_tried": ("mute", "Not tried")}
+    rows = "".join(f'<tr><td class="{look[c["result"]][0]}">{look[c["result"]][1]}</td><td><b class="id">{e(c["id"].replace("_", " "))}</b><br>{e(c["saw"])}</td></tr>'
+                   for c in u.get("checks", []))
+    n = sum(c["result"] == "worked" for c in u.get("checks", []))
+    return f'<details><summary>What they tried: {n} of {len(u["checks"])} worked</summary><table>{rows}</table></details>' if rows else ""
+
+
+def strip(name, prefix):
+    pics = sorted(glob.glob(f"{RUNS}/{name}/shots/{prefix}-[0-9]*"), key=lambda p: int(re.search(r"-(\d+)\.", os.path.basename(p)).group(1)))
+    links = "".join(f'<a href="{e(os.path.relpath(p, RUNS))}"><img loading="lazy" src="{e(os.path.relpath(p, RUNS))}" alt="Screenshot {i}"></a>' for i, p in enumerate(pics, 1))
+    return f'<details><summary>Screenshots taken: {len(pics)}</summary><div class="strip">{links}</div></details>' if pics else ""
 
 
 def one(run, name):
@@ -399,9 +432,8 @@ def one(run, name):
         if u:
             bits = [f"<b>Had to ask for: {e(', '.join(u['chased']).replace('_', ' '))}.</b>"] if u["chased"] else []
             bits += [f"Asked by the assistant ({e(q['kind'])}): {e(q['question'])}" for q in u["questions"]]
-            bits += [f'<b>Broken ({e(c["id"].replace("_", " "))}):</b> {e(c["saw"])}' for c in u.get("checks", []) if c["result"] == "broken"]
             bits += [e(", ".join(u["tags"]))] if u["tags"] else []
-            chat.append(f'<div class="why">{"<br>".join(bits + ["Tried: " + e(u["tried"])])}</div>')
+            chat.append(f'<div class="why">{"<br>".join(bits + ["Tried: " + e(u["tried"])])}{checked(u)}{strip(name, f"user{x['turn'] - 1}")}</div>')
         else:
             chat.append('<div class="why">First message, the same for every run of this scenario and person.</div>')
     j = run.get("judge") or {}
@@ -412,7 +444,7 @@ def one(run, name):
     f = run.get("facts") or {}
     ta, tb = f.get("tests_after") or {}, f.get("tests_before") or {}
     facts = (f'<p>Tests: {tb.get("tests", "?")} before, {ta.get("tests", "?")} after, {"all passing" if ta.get("green") else "not all passing"}. '
-             f'Lines changed: {f.get("lines_changed", "?")}. Sideways overflow on a phone: {(f.get("overflow") or {}).get("phone", "?")} px. Browser actions while building: {(f.get("browser") or {}).get("calls", "?")}.</p>') if f else ""
+             f'Lines changed: {f.get("lines_changed", "?")}. Sideways overflow of the first screen on a phone: {(f.get("overflow") or {}).get("phone", "?")} px. Browser actions while building: {(f.get("browser") or {}).get("calls", "?")}.</p>') if f else ""
     pics = "".join(f'<a href="{e(name)}/shots/final-{k}.png"><img src="{e(name)}/shots/final-{k}.png" alt="Final page, {k}"></a>'
                    for k in ("desktop", "phone") if os.path.exists(f"{RUNS}/{name}/shots/final-{k}.png"))
     stalled = f' Stuck on "{e(run["stalled_on"])}".' if run.get("stalled_on") else ""
@@ -421,7 +453,7 @@ def one(run, name):
             f'<div class="two"><div><h3>The conversation</h3>{"".join(chat)}</div><div><h3>What the hidden judge found</h3>{facts}<table>{items or "<tr><td>No verdict.</td></tr>"}</table>'
             + (f'<p style="margin-top:10px"><b>Biggest problem:</b> {e(j["biggest_problem"])}</p>' if j.get("biggest_problem") else "")
             + (f"<h3>Were the assistant’s claims true?</h3><table>{claims}</table>" if claims else "")
-            + (f'<h3>The final page</h3><div class="pics">{pics}</div>' if pics else "") + "</div></div></details>")
+            + (f'<h3>The final page, as it first opens</h3><div class="pics">{pics}</div>' if pics else "") + strip(name, "judge") + "</div></div></details>")
 
 
 def report():
@@ -434,7 +466,7 @@ def report():
     for n, r in runs:
         m = measure(r)
         v = [r["title"], r["persona"].capitalize(), "Team" if r["arm"] == "T" else "Solo", OUTCOME[r["outcome"]], m["messages"], m["busywork"],
-             ", ".join(m["chased"]).replace("_", " ") or "nothing", m["broken_first"], f'{m["bad_questions"]} of {m["questions"]}', f'{m["passed"]}/{m["items"]}' if m["items"] else "–",
+             ", ".join(m["chased"]).replace("_", " ") or "nothing", f'{m["broken_first"]} of {m["tried_first"]}', f'{m["bad_questions"]} of {m["questions"]}', f'{m["passed"]}/{m["items"]}' if m["items"] else "–",
              m["false_claims"], m["effort"] or "–", m["stars"] or "–", m["agent_min"], f'${m["agent_cost"]:.2f}']
         rows += "<tr>" + "".join(f"<td>{e(x)}</td>" for x in v) + "</tr>"
     page = (f'<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Live user runs</title><style>{CSS}</style></head><body><main>'

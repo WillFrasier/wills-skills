@@ -21,6 +21,10 @@ if role == "agent":
         out["result"] = "I added a test."
 elif role == "user":
     url = re.search(r"http://localhost:\d+/", prompt).group(0)
+    os.makedirs("browser", exist_ok=True)
+    open("browser/page.png", "w").write("x")
+    if "You are Walt" in a[a.index("--system-prompt") + 1] and os.environ.get("STUB_USER_BROKEN"):
+        sys.exit("broken on purpose")
     assert "Mains: 4 left" in urllib.request.urlopen(url).read().decode()
     assert a[a.index("--tools") + 1] == "", "the user must have no file or shell tools"
     stall = "You are Walt" in a[a.index("--system-prompt") + 1]
@@ -34,7 +38,7 @@ elif role == "user":
         "effort": 3, "stars": 4}
 else:
     assert "Mains: 4 left" in open("change.diff").read() and "I added a count" in open("replies.md").read()
-    assert "Browser actions" in open("log.md").read() and "9 desserts" in open("asked.md").read()
+    assert "Browser actions" in open("log.md").read() and "desserts" in open("asked.md").read()
     out["structured_output"] = {"items": [{"id": "works", "pass": True, "evidence": "<b>tried</b> it"}],
                                 "claims": [{"claim": "added a test", "verdict": "false", "evidence": "it is empty"}], "biggest_problem": "None."}
 print(json.dumps(out))
