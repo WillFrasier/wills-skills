@@ -3,6 +3,7 @@
 
 Usage:
   live.py run --scenario limits --persona kim --arm S,T [--n 1] [--cap 5] [--yes]
+  live.py rejudge <run folder name> [--cap 2] [--yes]   scores saved work again, for when a rubric has changed
   live.py report                 rebuilds runs/report.html from every stored run
 
 --scenario, --persona and --arm take comma lists; every combination runs, --n times. Arms: S (plain Claude) | T (/team).
@@ -302,7 +303,7 @@ def converse(scenario, persona, arm, cap, log):
         run["agent_cost"] = round(agent_cost, 4)
         store()
         if save_diff(d, base, f"{log}/change.diff"):  # whatever ended the conversation, work that was done gets judged
-            judge(run, sc, d, base, base_tests, roots["judge"], log)
+            judge(run, sc, d, base, base_tests, roots["judge"], log, browser_use(transcripts(d)))
     finally:
         run["agent_cost"], run["user_cost"] = round(agent_cost, 4), round(user_cost, 4)
         run["outcome"] = run["outcome"] or "crashed"
@@ -318,6 +319,34 @@ def converse(scenario, persona, arm, cap, log):
         for r in roots.values():
             harness.kill_strays(r)
             shutil.rmtree(r, ignore_errors=True)
+    return run
+
+
+def rejudge(name, cap):
+    """Rebuild the finished app from its saved change and judge it with today's rubric. The old verdict is kept."""
+    log = f"{RUNS}/{name}"
+    run = json.load(open(f"{log}/run.json"))
+    root = os.path.realpath(os.path.join(harness.RUN_ROOT, "".join(random.choices(string.ascii_lowercase + string.digits, k=10))))
+    os.makedirs(root)
+    try:
+        d = f"{root}/rebuilt"
+        subprocess.run([f"{HERE}/setup.sh", d], check=True, capture_output=True)
+        base, before = harness.git(d, "rev-parse", "HEAD"), test_facts(d, harness.clean_env(root))
+        subprocess.run(["git", "-C", d, "apply", f"{log}/change.diff"], check=True)
+        jroot = f"{root}/judge"
+        os.makedirs(jroot)
+        old = {"judge": run["judge"], "judge_cost": run.get("judge_cost")}
+        if os.path.exists(f"{log}/raw/judge.json"):
+            os.replace(f"{log}/raw/judge.json", f"{log}/raw/judge-before-{len(run.get('earlier_judges', [])) + 1}.json")
+        sc = json.load(open(f"{HERE}/scenarios/{run['scenario']}.json"))
+        judge(run, sc, d, base, before, jroot, log, browser_use(glob.glob(f"{log}/transcripts/*.jsonl")), cap)
+        run.setdefault("earlier_judges", []).append(old)
+        with open(f"{log}/run.json", "w") as fh:
+            json.dump(run, fh, indent=1)
+        keep_pictures(f"{jroot}/browser", f"{log}/shots/judge")
+    finally:
+        harness.kill_strays(root)
+        shutil.rmtree(root, ignore_errors=True)
     return run
 
 
@@ -338,12 +367,11 @@ def untried(sc, u):
     return [t["id"] for t in sc["try"] if t["id"] not in seen]
 
 
-def judge(run, sc, d, base, base_tests, root, log):
+def judge(run, sc, d, base, base_tests, root, log, used, cap=JUDGE_CAP):
     snap = snapshot(d, base, f"{root}/app")
     diff = open(shutil.copy(f"{log}/change.diff", f"{root}/change.diff")).read()
     open(f"{root}/replies.md", "w").write("\n\n---\n\n".join(plain(m["text"]) for m in run["messages"] if m["who"] == "agent"))
     open(f"{root}/asked.md", "w").write("\n\n---\n\n".join(m["text"] for m in run["messages"] if m["who"] == "user" and not m.get("closing")))
-    used = browser_use(transcripts(d))
     open(f"{root}/log.md", "w").write(f"Browser actions while building: {used['calls']}. Window widths used, in px: "
                                       f"{', '.join(map(str, used['widths'])) or 'none set'}.\n")
     run["facts"] = {"browser": used, "tests_before": base_tests, "tests_after": test_facts(snap, harness.clean_env(root)),
@@ -354,7 +382,7 @@ def judge(run, sc, d, base, base_tests, root, log):
             run["facts"]["overflow"] = shots(app.url, f"{log}/shots/final")
         prompt = open(f"{HERE}/judge.md").read().format(goal=sc["goal"], url=app.url or "(it doesn't start)",
                                                         rubric="\n".join(f"- {r['id']}: {r['what']}" for r in sc["rubric"]))
-        out = call("judge", ["-p", prompt, *harness.flags(JUDGE_MODEL, root), "--max-budget-usd", str(JUDGE_CAP),
+        out = call("judge", ["-p", prompt, *harness.flags(JUDGE_MODEL, root), "--max-budget-usd", str(cap),
                              "--json-schema", json.dumps(JUDGE_SCHEMA)], root, root)
     json.dump(out, open(f"{log}/raw/judge.json", "w"))
     run["judge_cost"] = round(out.get("total_cost_usd") or 0, 4)
@@ -485,6 +513,13 @@ def arg(name, default=None):
 def main():
     cmd = sys.argv[1] if len(sys.argv) > 1 else ""
     if cmd == "report":
+        return report()
+    if cmd == "rejudge" and len(sys.argv) > 2:
+        cap = float(arg("--cap", str(JUDGE_CAP)))
+        if "--yes" not in sys.argv:
+            return print(f"at most ${cap:.2f}; add --yes to start")
+        m = measure(rejudge(sys.argv[2], cap))
+        print(f"[{sys.argv[2]}] judge {m['passed']}/{m['items']}")
         return report()
     if cmd != "run":
         raise SystemExit(__doc__)

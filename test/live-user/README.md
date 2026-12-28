@@ -6,6 +6,7 @@ A person who isn't technical asks for a change to a tiny app, in their own words
 npm ci                                                           # once: the pinned browser tool (needs Google Chrome)
 python3 live.py run --scenario limits --persona kim --arm S,T    # prints the plan and the most it can cost
 python3 live.py run --scenario limits --persona kim --arm S,T --yes
+python3 live.py rejudge <run folder name> --yes                    # after changing a rubric, score saved work again
 open runs/report.html
 ```
 

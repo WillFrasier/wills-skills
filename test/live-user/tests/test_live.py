@@ -44,6 +44,13 @@ class LiveTest(unittest.TestCase):
         self.assertEqual({c["result"] for c in run["turns"][-1]["user"]["checks"]}, {"worked"})
         self.assertEqual(len(run["turns"][-1]["user"]["checks"]), 4)  # sent back once for the one it skipped
 
+    def test_saved_work_can_be_judged_again(self):
+        self.go("kim", "S")
+        name = max(os.listdir(live.RUNS))
+        r = live.rejudge(name, 1.0)
+        self.assertEqual((live.measure(r)["passed"], len(r["earlier_judges"])), (1, 1))
+        self.assertEqual(r["facts"]["tests_after"]["tests"], 3)
+
     def test_a_failed_user_does_not_lose_the_build(self):
         os.environ["STUB_USER_BROKEN"] = "1"
         self.addCleanup(os.environ.pop, "STUB_USER_BROKEN")
