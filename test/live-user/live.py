@@ -28,7 +28,8 @@ STUB = bool(os.environ.get("LIVE_CLAUDE"))
 AGENT_MODEL, USER_MODEL, JUDGE_MODEL = "sonnet", os.environ.get("LIVE_USER_MODEL", "sonnet"), "sonnet"
 MAX_TURNS = 10      # agent replies before the run stops
 STALL = 3           # the same complaint this many turns running ends the run as given up
-USER_CAP, JUDGE_CAP = 2.0, 2.0  # dollars, per run
+USER_CAP, JUDGE_CAP = 3.0, 2.0  # dollars, per run
+LIMITS = {"agent": (3600, 5400)}  # seconds before a turn's leftover servers are stopped, and before the turn is; a team's turn is long
 EXPECT = ["works", "corner_cases", "tests", "security", "easy", "looks"]
 NOT_FOR_USERS = ["run_code_unsafe", "evaluate", "file_upload", "drop", "console_messages", "network_requests", "network_request"]
 TAGS = ["Obvious question", "Substandard", "Too long", "Wasteful", "Frustrated"]
@@ -65,6 +66,7 @@ def call(role, args, cwd, root):
     env = {**harness.clean_env(root), "ENABLE_TOOL_SEARCH": "false"}
     if STUB:
         env["LIVE_ROLE"] = role
+    harness.TURN_SOFT, harness.TURN_HARD = LIMITS.get(role, (1200, 2400))
     t0 = time.time()
     r = harness.run_turn([CLAUDE, *args, "--mcp-config", browser_config(root)], cwd, env)
     harness.kill_strays(cwd)
@@ -376,10 +378,11 @@ def untried(sc, u):
 
 def judge(run, sc, d, base, base_tests, root, log, used, cap=JUDGE_CAP):
     snap = snapshot(d, base, f"{root}/app")
-    branch = harness.git(d, "rev-parse", "--abbrev-ref", "HEAD")
+    # Where the work was left. Judging again rebuilds the app on main, so the first answer is kept.
+    left = run.setdefault("left", {"branch": harness.git(d, "rev-parse", "--abbrev-ref", "HEAD"), "other": shown_ref(d, base)})
     with open(f"{root}/log.md", "a") as fh:
-        fh.write(f"The project folder was left on branch {branch}. " + (f"The finished work is on another branch, {shown_ref(d, base)}, so starting the page "
-                 "the usual way runs the old version. app/ has the finished branch checked out for you.\n" if shown_ref(d, base) else
+        fh.write(f"The project folder was left on branch {left['branch']}. " + (f"The finished work is on another branch, {left['other']}, so starting the page "
+                 "the usual way runs the old version. app/ has the finished branch checked out for you.\n" if left["other"] else
                  "The finished work is what starting the page there runs.\n"))
     diff = open(shutil.copy(f"{log}/change.diff", f"{root}/change.diff")).read()
     open(f"{root}/replies.md", "w").write("\n\n---\n\n".join(plain(m["text"]) for m in run["messages"] if m["who"] == "agent"))
