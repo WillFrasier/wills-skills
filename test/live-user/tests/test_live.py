@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Free end-to-end test of the live-user loop with a stand-in for Claude. Needs `npm ci` and Google Chrome."""
-import itertools, json, os, sys, tempfile, unittest
+import concurrent.futures, itertools, json, os, subprocess, sys, tempfile, unittest, urllib.parse, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TMP = tempfile.mkdtemp(prefix="live-user-test-")
@@ -68,11 +68,26 @@ class LiveTest(unittest.TestCase):
         self.assertEqual((r["outcome"], r["stalled_on"], len(r["turns"])), ("gave_up", "no tests", 3))
         self.assertEqual(os.listdir(os.environ["TVS_RUN_ROOT"]), [])
 
+    def test_the_planted_mystery_loses_people(self):
+        d = f"{TMP}/vanish"
+        subprocess.run([f"{live.HERE}/setup.sh", d, "vanish"], check=True, capture_output=True)
+        with live.App(d, TMP) as a:
+            def post(name):
+                urllib.request.urlopen(f"{a.url}dishes", urllib.parse.urlencode({"name": name, "dish": "x", "type": "side"}).encode()).read()
+            with concurrent.futures.ThreadPoolExecutor(20) as pool:
+                list(pool.map(post, [f"n{i}" for i in range(40)]))
+            page = urllib.request.urlopen(a.url).read().decode()
+        self.assertLess(sum(f"<td>n{i}</td>" in page for i in range(40)), 40)
+        self.assertEqual(open(f"{d}/data/signups.log").read().count("| x |"), 40)
+        self.assertNotIn("Maria", page)
+
     def test_scenarios_are_complete(self):
         people = {f[:-3] for f in os.listdir(f"{live.HERE}/personas")}
         for f in os.listdir(f"{live.HERE}/scenarios"):
             sc = json.load(open(f"{live.HERE}/scenarios/{f}"))
             self.assertEqual(set(sc["openings"]), people)
+            own = [x["id"] for x in sc.get("expects", [])]
+            self.assertEqual(len(own), len(set(own) - set(live.EXPECT)))
             for text in sc["openings"].values():  # the first message must not give the hidden expectations away
                 self.assertNotRegex(text.lower(), r"\btest|secur|phone|corner|edge case")
 

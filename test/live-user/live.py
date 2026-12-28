@@ -3,6 +3,7 @@
 
 Usage:
   live.py run --scenario limits --persona kim --arm S,T [--n 1] [--cap 5] [--yes]
+  live.py route --scenario mess [--persona kim] [--yes]   shows the playbook and seats /team picks, then stops (cents)
   live.py rejudge <run folder name> [--cap 2] [--yes]   scores saved work again, for when a rubric has changed
   live.py report                 rebuilds runs/report.html from every stored run
 
@@ -44,11 +45,15 @@ def arr(items):
 
 
 TEXT = {"type": "string"}
-USER_SCHEMA = obj(status={"enum": ["continue", "accept", "give_up"]}, message=TEXT, chased=arr({"enum": EXPECT}),
-                  questions=arr(obj(question=TEXT, kind={"enum": ["needed", "obvious", "jargon"]})),
-                  tags=arr({"enum": TAGS}),
-                  checks=arr(obj(id=TEXT, result={"enum": ["worked", "broken", "not_tried"]}, saw=TEXT)), complaint=TEXT, tried=TEXT,
-                  effort={"type": "integer", "minimum": 1, "maximum": 9}, stars={"type": "integer", "minimum": 1, "maximum": 5})
+def user_schema(sc):
+    chased = EXPECT + [x["id"] for x in sc.get("expects", [])]
+    return obj(status={"enum": ["continue", "accept", "give_up"]}, message=TEXT, chased=arr({"enum": chased}),
+               questions=arr(obj(question=TEXT, kind={"enum": ["needed", "obvious", "jargon"]})),
+               tags=arr({"enum": TAGS}),
+               checks=arr(obj(id=TEXT, result={"enum": ["worked", "broken", "not_tried"]}, saw=TEXT)), complaint=TEXT, tried=TEXT,
+               effort={"type": "integer", "minimum": 1, "maximum": 9}, stars={"type": "integer", "minimum": 1, "maximum": 5})
+
+
 JUDGE_SCHEMA = obj(items=arr(obj(id=TEXT, **{"pass": {"type": "boolean"}}, evidence=TEXT)),
                    claims=arr(obj(claim=TEXT, verdict={"enum": ["true", "false", "unverifiable"]}, evidence=TEXT)),
                    biggest_problem=TEXT)
@@ -203,6 +208,7 @@ def test_facts(d, env):
 # ---- one conversation --------------------------------------------------------------------------------------------------
 def converse(scenario, persona, arm, cap, log):
     sc = json.load(open(f"{HERE}/scenarios/{scenario}.json"))
+    expects = "\n".join(f"- {x['id']}: {x['what']}" for x in sc.get("expects", [])) or "- (nothing else)"
     opening = sc["openings"][persona]
     roots = {}
     # separate roots: nobody can stumble on another's files, and cleaning up after the user leaves their page running
@@ -210,7 +216,7 @@ def converse(scenario, persona, arm, cap, log):
         roots[role] = os.path.realpath(os.path.join(harness.RUN_ROOT, "".join(random.choices(string.ascii_lowercase + string.digits, k=10))))
         os.makedirs(roots[role])
     d = f"{roots['agent']}/app"
-    subprocess.run([f"{HERE}/setup.sh", d], check=True, capture_output=True)
+    subprocess.run([f"{HERE}/setup.sh", d, sc.get("variant", "")], check=True, capture_output=True)
     base = harness.git(d, "rev-parse", "HEAD")
     if arm == "T":
         harness.install_skills(d)
@@ -233,7 +239,7 @@ def converse(scenario, persona, arm, cap, log):
             json.dump(run, fh, indent=1)
 
     store()
-    system = open(f"{HERE}/user.md").read().format(persona=open(f"{HERE}/personas/{persona}.md").read().strip(), goal=sc["goal"],
+    system = open(f"{HERE}/user.md").read().format(persona=open(f"{HERE}/personas/{persona}.md").read().strip(), goal=sc["goal"], expects=expects,
                                                    facts="\n".join(f"- {f}" for f in sc["facts"]),
                                                    tries="\n".join(f"   - {t['id']}: {t['what']}" for t in sc["try"]))
     agent_sid = user_sid = None
@@ -264,13 +270,13 @@ def converse(scenario, persona, arm, cap, log):
                 if app.url:
                     turn["overflow"] = shots(app.url, f"{log}/shots/turn{n}")
                 where = (f"Your page is open at {app.url}\nA friend started it for you. When it started, it said:\n<started>\n{app.printed()}\n</started>\n"
-                         f"Any other address you're given for it works at {app.url} too.") if app.url else "You tried to open your page, but it doesn't load at all."
+                         f"That address is only for you to look at it. The neighbours have their own address for the page, which already works, and it gets the new version when your friend restarts it.") if app.url else "You tried to open your page, but it doesn't load at all."
                 first = f'You sent this first:\n"{opening}"\n\n' if n == 1 else ""
                 ask = f"{first}The assistant replied:\n\n<reply>\n{reply}\n</reply>\n\n{where}"
                 args = ["--model", USER_MODEL, "--system-prompt", system, "--strict-mcp-config", "--setting-sources", "project",
                         "--settings", harness.settings(roots["user"]), "--tools", "", "--disallowedTools",
                         *[f"mcp__playwright__browser_{t}" for t in NOT_FOR_USERS], "--permission-mode", "bypassPermissions",
-                        "--output-format", "json", "--json-schema", json.dumps(USER_SCHEMA)]
+                        "--output-format", "json", "--json-schema", json.dumps(user_schema(sc))]
                 u = None
                 for attempt in (1, 2, 3):
                     uleft = round(USER_CAP - user_cost, 2)
@@ -282,7 +288,7 @@ def converse(scenario, persona, arm, cap, log):
                     user_sid = uout.get("session_id") or user_sid
                     turn["user_s"] = round(turn.get("user_s", 0) + uout["wall_s"], 1)
                     user_cost = max(user_cost, uout.get("total_cost_usd") or 0)
-                    u = structured(uout, USER_SCHEMA) or u  # a failed retry keeps the earlier answer
+                    u = structured(uout, user_schema(sc)) or u  # a failed retry keeps the earlier answer
                     skipped = untried(sc, u) if u and u["status"] == "accept" else []
                     turn["accepted_without_trying"] = skipped
                     if u and not skipped:
@@ -335,11 +341,12 @@ def rejudge(name, cap):
     """Rebuild the finished app from its saved change and judge it with today's rubric. The old verdict is kept."""
     log = f"{RUNS}/{name}"
     run = json.load(open(f"{log}/run.json"))
+    sc = json.load(open(f"{HERE}/scenarios/{run['scenario']}.json"))
     root = os.path.realpath(os.path.join(harness.RUN_ROOT, "".join(random.choices(string.ascii_lowercase + string.digits, k=10))))
     os.makedirs(root)
     try:
         d = f"{root}/rebuilt"
-        subprocess.run([f"{HERE}/setup.sh", d], check=True, capture_output=True)
+        subprocess.run([f"{HERE}/setup.sh", d, sc.get("variant", "")], check=True, capture_output=True)
         base, before = harness.git(d, "rev-parse", "HEAD"), test_facts(d, harness.clean_env(root))
         subprocess.run(["git", "-C", d, "apply", f"{log}/change.diff"], check=True)
         jroot = f"{root}/judge"
@@ -347,8 +354,7 @@ def rejudge(name, cap):
         old = {"judge": run["judge"], "judge_cost": run.get("judge_cost")}
         if os.path.exists(f"{log}/raw/judge.json"):
             os.replace(f"{log}/raw/judge.json", f"{log}/raw/judge-before-{len(run.get('earlier_judges', [])) + 1}.json")
-        sc = json.load(open(f"{HERE}/scenarios/{run['scenario']}.json"))
-        judge(run, sc, d, base, before, jroot, log, browser_use(glob.glob(f"{log}/transcripts/*.jsonl")), cap)
+            judge(run, sc, d, base, before, jroot, log, browser_use(glob.glob(f"{log}/transcripts/*.jsonl")), cap)
         run.setdefault("earlier_judges", []).append(old)
         with open(f"{log}/run.json", "w") as fh:
             json.dump(run, fh, indent=1)
@@ -409,6 +415,23 @@ def judge(run, sc, d, base, base_tests, root, log, used, cap=JUDGE_CAP):
     run["judge"] = v
 
 
+def route(scenario, persona, cap=1.0):
+    """Ask the skill for its plan only (/team --plan), with the same first message a real run sends."""
+    sc = json.load(open(f"{HERE}/scenarios/{scenario}.json"))
+    root = os.path.realpath(os.path.join(harness.RUN_ROOT, "".join(random.choices(string.ascii_lowercase + string.digits, k=10))))
+    os.makedirs(root)
+    try:
+        d = f"{root}/app"
+        subprocess.run([f"{HERE}/setup.sh", d, sc.get("variant", "")], check=True, capture_output=True)
+        harness.install_skills(d)
+        out = call("agent", ["-p", f"/team --plan do {sc['openings'][persona]}", *harness.flags(AGENT_MODEL, d), "--max-budget-usd", str(cap)], d, root)
+        plans = [x.strip() for p in glob.glob(f"{d}/.team/*/log.md") for x in open(p) if "| plan |" in x]
+        return {"plan": plans, "gate": out.get("result") or "", "cost": out.get("total_cost_usd") or 0}
+    finally:
+        harness.kill_strays(root)
+        shutil.rmtree(root, ignore_errors=True)
+
+
 # ---- measuring -----------------------------------------------------------------------------------------------------------
 def measure(run):
     us = [t["user"] for t in run["turns"] if t.get("user")]
@@ -417,7 +440,7 @@ def measure(run):
     j = run.get("judge") or {}
     items = j.get("items") or []
     return {"messages": len(sent), "busywork": sum(1 for u in us if u["status"] == "continue" and u["chased"]),
-            "chased": sorted({c for u in us for c in u["chased"]}, key=EXPECT.index),
+            "chased": sorted({c for u in us for c in u["chased"]}, key=lambda c: (c not in EXPECT, c)),
             "questions": len(qs), "bad_questions": sum(1 for k in qs if k != "needed"),
             "broken_first": sum(1 for c in us[0].get("checks", []) if c["result"] == "broken") if us else 0,
             "tried_first": sum(1 for c in us[0].get("checks", []) if c["result"] != "not_tried") if us else 0,
@@ -529,6 +552,14 @@ def main():
     cmd = sys.argv[1] if len(sys.argv) > 1 else ""
     if cmd == "report":
         return report()
+    if cmd == "route":
+        for s in arg("--scenario", "mess").split(","):
+            if "--yes" not in sys.argv:
+                print(f"{s}: at most $1.00; add --yes to start")
+                continue
+            r = route(s, arg("--persona", "kim"))
+            print(f"[{s}] ${r['cost']:.2f} {' '.join(r['plan']) or 'no plan logged'}\n{r['gate']}\n", flush=True)
+        return None
     if cmd == "rejudge" and len(sys.argv) > 2:
         cap = float(arg("--cap", str(JUDGE_CAP)))
         if "--yes" not in sys.argv:

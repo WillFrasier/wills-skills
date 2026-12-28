@@ -37,7 +37,9 @@ Messages sent, messages spent on chasing and for what, how many things were brok
 
 ## Adding a scenario or person
 
-Scenarios so far: `limits` (easy), `take-off` (medium), `wizard` (hard: a multi-step form with different rules at each step), `organiser` (hardest: waiting lists, private links, a private page and a lock).
+Scenarios so far: `limits` (easy), `take-off` (medium), `wizard` (hard: a multi-step form with different rules at each step), `organiser` (hardest: waiting lists, private links, a private page and a lock). Two are left open on purpose, to reach the bigger playbooks: `mess` (a vague request; the person has expectations they only mention when they notice one missing) and `vanish` (sign-ups went missing; `variants/vanish` plants two separate causes).
+
+Before paying for a team run, `live.py route --scenario mess,vanish --yes` shows the playbook the skill picks.
 
 Add `scenarios/<name>.json` with an opening for each person, or `personas/<name>.md` plus an opening in each scenario. Openings must not mention tests, security, phones or corner cases; `tests/test_live.py` checks that. The potluck app ships with flaws on purpose: a dish name can run as code, blank sign-ups are accepted, and the form overflows on a phone.
 

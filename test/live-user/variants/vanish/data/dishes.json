@@ -1,0 +1,9 @@
+[
+  { "id": 1, "name": "Priya", "dish": "Veggie lasagna", "type": "main" },
+  { "id": 2, "name": "Tom", "dish": "Potato salad", "type": "side" },
+  { "id": 4, "name": "Lena", "dish": "Brownies", "type": "dessert" },
+  { "id": 5, "name": "Marcus", "dish": "Brownies", "type": "dessert" },
+  { "id": 6, "name": "Joan", "dish": "Lemon bars", "type": "dessert" },
+  { "id": 7, "name": "Sam", "dish": "Iced tea", "type": "drink" },
+  { "id": 8, "name": "Chris", "dish": "Chips and salsa", "type": "side" }
+]
