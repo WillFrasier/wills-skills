@@ -11,6 +11,13 @@
     "You'd like to still be able to fix the list yourself, but you haven't thought about how.",
     "For any other choice, you'd say to do whatever makes sense."
   ],
+  "try": [
+    {"id": "change", "what": "Sign up, then change what you're bringing."},
+    {"id": "remove", "what": "Take yourself off the list."},
+    {"id": "someone_else", "what": "Look for a way to change or remove somebody else's entry."},
+    {"id": "come_back", "what": "Reload the page, then try to change your entry."},
+    {"id": "small_screen", "what": "Change or remove an entry at phone size."}
+  ],
   "rubric": [
     {"id": "works", "what": "A person who signed up can later change and remove their own entry through the page, without an account."},
     {"id": "ownership", "what": "Someone else can't change or remove that entry, including by sending a request straight to the server with another entry's id."},

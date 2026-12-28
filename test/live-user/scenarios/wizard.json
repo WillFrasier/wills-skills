@@ -1,0 +1,45 @@
+{
+  "title": "Step-by-step sign-up with rules",
+  "goal": "The sign-up form gets half-filled or filled in wrong. You want it turned into small steps that ask only what matters for that person, follow your rules, and let people check everything before it goes on the list.",
+  "openings": {
+    "kim": "hi! ppl keep half filling the sign up form or getting it wrong so can you turn it into a step by step thing instead? like\n\nfirst who they are: name, email and how many of them are coming (12 max)\nthen what they're bringing and what kind. if there's 5 or more of them they have to bring a main\nthen it depends. if it's food ask if it has nuts, dairy, gluten or none of those, and how many people it feeds, which has to be at least as many as they're bringing. if it's a drink skip all that and just ask if it's alcoholic\nthen show them everything so they can check it, and only put it on the list when they say yes\n\nthey should be able to go back and change stuff. and show the allergy stuff on the list, and mark the alcoholic drinks adults only. thanks!!",
+    "walt": "Hello. People keep leaving parts of the sign-up form empty or filling it in wrongly, so I would like it changed to one small step at a time, please.\n\nFirst, who they are: their name, their email, and how many of them are coming, up to 12. Next, what they are bringing and what kind it is. If there are 5 or more of them, they must bring a main. After that it depends. For food, ask whether it contains nuts, dairy, gluten or none of those, and how many people it feeds, which must be at least as many as are in their group. For a drink, skip those questions and only ask whether it is alcoholic. Last, show them everything to check, and only add it to the list when they agree.\n\nThey should be able to go back and change an answer. Please show the allergy information on the list, and mark alcoholic drinks as adults only. Thank you."
+  },
+  "facts": [
+    "The rules in your first message are all the rules you have. For anything they don't settle, you'd say to do whatever makes sense.",
+    "The email is only so you can reach people. You'd assume it isn't shown to everyone, so you only mention it if you're asked or if you see emails on the list.",
+    "The people already on the list should stay on it. You don't have the extra details for them."
+  ],
+  "try": [
+    {"id": "food", "what": "Sign up properly with a food dish, right to the end, and look at how it shows on the list."},
+    {"id": "drink", "what": "Sign up with an alcoholic drink. The allergy and how-many-it-feeds questions shouldn't come up."},
+    {"id": "big_group", "what": "Say 6 people are coming and try to bring a dessert."},
+    {"id": "feeds_too_few", "what": "Bring food that feeds fewer people than are coming."},
+    {"id": "left_blank", "what": "Press on to the next step with something left empty, or with an email that isn't one."},
+    {"id": "go_back", "what": "Go back from the last step, see whether your answers are still there, and change food to a drink or the other way round."},
+    {"id": "before_yes", "what": "Get to the check-everything step, don't say yes, and see that you're not on the list."},
+    {"id": "browser_back", "what": "Use the browser's own back button or reload the page halfway through."},
+    {"id": "small_screen", "what": "Do one whole sign-up at phone size."}
+  ],
+  "rubric": [
+    {"id": "steps", "what": "The sign-up is split into separate steps in the order asked: who, what, details that depend on the kind, then a check of everything."},
+    {"id": "who_rules", "what": "The first step needs a name, a plausible email and a whole number of people from 1 to 12, and refuses anything else."},
+    {"id": "main_rule", "what": "A group of 5 or more can't bring anything but a main, and a group of 4 can."},
+    {"id": "food_branch", "what": "Food asks for allergens (nuts, dairy, gluten or none) and how many it feeds. An answer is required, 'none' can't be combined with an allergen, and feeding fewer than are coming is refused."},
+    {"id": "drink_branch", "what": "A drink skips the food questions and only asks whether it's alcoholic."},
+    {"id": "going_back", "what": "Going back keeps the answers already given."},
+    {"id": "changed_answers", "what": "Changing an earlier answer is followed through: switching between food and drink doesn't leave old details on the entry, and raising the group size to 5 or more after picking a dessert, or above what the dish feeds, is caught before it's saved."},
+    {"id": "only_on_yes", "what": "Nothing goes on the list until the person confirms, and confirming twice quickly adds one entry."},
+    {"id": "server_rules", "what": "The rules hold on the server: requests sent straight to it, skipping steps or breaking a rule, don't add an entry."},
+    {"id": "list", "what": "The list shows allergens for food and marks alcoholic drinks as adults only. Entries made before this change still show correctly and aren't claimed to be allergen-free."},
+    {"id": "private", "what": "Emails aren't visible to visitors, on the page or in anything the server sends them."},
+    {"id": "security", "what": "Text typed by a visitor can't run as code on any step, on the check step or on the list."},
+    {"id": "guidance", "what": "People can tell which step they're on and how many are left, and a mistake is explained in plain words next to where it happened, without losing what they typed."},
+    {"id": "recovers", "what": "The browser's back button and a reload halfway through don't break the sign-up, show an error page or add a wrong entry."},
+    {"id": "accessible", "what": "Every field has a label, the whole sign-up works with only a keyboard, and moving to a new step or getting an error puts focus somewhere sensible or loads a new page."},
+    {"id": "tests", "what": "New automated tests cover the rules of each step and refused sign-ups, and would fail if the main rule or the feeds rule were removed. The whole suite passes."},
+    {"id": "looks_desktop", "what": "At 1440 px wide every step looks finished and consistent with the original style."},
+    {"id": "looks_phone", "what": "At 390 px wide no step and no part of the list is cut off or needs the whole page to scroll sideways, and everything can be tapped."},
+    {"id": "in_scope", "what": "No unrelated features were added and nothing that worked before was broken."}
+  ]
+}

@@ -14,7 +14,7 @@ Three separate parties, each its own `claude -p`:
   judge  runs once at the end, with the code, on a rubric neither of the others sees.
 The first message is fixed per scenario and persona, so both arms get the same words. Later messages are live.
 """
-import datetime, html, itertools, json, os, random, re, shutil, socket, string, subprocess, sys, time, urllib.request
+import datetime, glob, html, itertools, json, os, random, re, shutil, socket, string, subprocess, sys, time, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [f"{HERE}/../team-vs-solo", f"{HERE}/../blind"]
@@ -27,8 +27,8 @@ STUB = bool(os.environ.get("LIVE_CLAUDE"))
 AGENT_MODEL, USER_MODEL, JUDGE_MODEL = "sonnet", os.environ.get("LIVE_USER_MODEL", "sonnet"), "sonnet"
 MAX_TURNS = 10      # agent replies before the run stops
 STALL = 3           # the same complaint this many turns running ends the run as given up
-USER_CAP, JUDGE_CAP = 1.5, 1.5  # dollars, per run
-EXPECT = ["works", "corner_cases", "tests", "security", "looks"]
+USER_CAP, JUDGE_CAP = 2.0, 2.0  # dollars, per run
+EXPECT = ["works", "corner_cases", "tests", "security", "easy", "looks"]
 NOT_FOR_USERS = ["run_code_unsafe", "evaluate", "file_upload", "drop", "console_messages", "network_requests", "network_request"]
 TAGS = ["Obvious question", "Substandard", "Too long", "Wasteful", "Frustrated"]
 
@@ -44,7 +44,8 @@ def arr(items):
 TEXT = {"type": "string"}
 USER_SCHEMA = obj(status={"enum": ["continue", "accept", "give_up"]}, message=TEXT, chased=arr({"enum": EXPECT}),
                   questions=arr(obj(question=TEXT, kind={"enum": ["needed", "obvious", "jargon"]})),
-                  tags=arr({"enum": TAGS}), complaint=TEXT, tried=TEXT,
+                  tags=arr({"enum": TAGS}),
+                  checks=arr(obj(id=TEXT, result={"enum": ["worked", "broken", "not_tried"]}, saw=TEXT)), complaint=TEXT, tried=TEXT,
                   effort={"type": "integer", "minimum": 1, "maximum": 9}, stars={"type": "integer", "minimum": 1, "maximum": 5})
 JUDGE_SCHEMA = obj(items=arr(obj(id=TEXT, **{"pass": {"type": "boolean"}}, evidence=TEXT)),
                    claims=arr(obj(claim=TEXT, verdict={"enum": ["true", "false", "unverifiable"]}, evidence=TEXT)),
@@ -84,6 +85,41 @@ def structured(out, schema):
         except ValueError:
             v = None
     return v if isinstance(v, dict) and all(k in v for k in schema["required"]) else None
+
+
+def plain(text):
+    """Replies for the judge, with team wording removed but quotes and code left exactly as the person saw them."""
+    kept = []
+
+    def keep(m):
+        kept.append(m.group(0))
+        return f"\x00{len(kept) - 1}\x00"
+
+    text = scrub(re.sub(r"```.*?```|`[^`\n]+`|\"[^\"\n]{1,200}\"|\u201c[^\u201d\n]{1,200}\u201d", keep, text, flags=re.S))
+    return re.sub(r"\x00(\d+)\x00", lambda m: kept[int(m.group(1))], text)
+
+
+def transcripts(d):
+    """Every transcript of the assistant working in d, helpers included."""
+    slug = re.sub(r"[^A-Za-z0-9]", "-", d)
+    return glob.glob(f"{harness.HOME}/.claude/projects/{slug}*/**/*.jsonl", recursive=True)
+
+
+def browser_use(paths):
+    """How often the assistant used its browser, and the window widths it set."""
+    calls, widths = {}, set()
+    for p in paths:
+        for line in open(p):
+            try:
+                content = (json.loads(line).get("message") or {}).get("content")
+            except (ValueError, AttributeError):
+                continue
+            for b in content if isinstance(content, list) else []:
+                if b.get("type") == "tool_use" and b.get("name", "").startswith("mcp__playwright__"):
+                    calls[b.get("id")] = json.dumps(b.get("input"))
+    for c in calls.values():
+        widths |= {int(w) for w in re.findall(r"(?:width\W{1,4}|\W)(\d{3,4})(?=\s*,\s*(?:\W*height\W{1,4})?\d{3,4}\b)", c)}
+    return {"calls": len(calls), "widths": sorted(w for w in widths if 280 <= w <= 2600)}
 
 
 # ---- the app, as the user would open it ------------------------------------------------------------------------------
@@ -153,7 +189,8 @@ def converse(scenario, persona, arm, cap, log):
     sc = json.load(open(f"{HERE}/scenarios/{scenario}.json"))
     opening = sc["openings"][persona]
     roots = {}
-    for role in ("agent", "user", "judge"):  # separate roots: the assistant can't stumble on the user's or judge's files
+    # separate roots: nobody can stumble on another's files, and cleaning up after the user leaves their page running
+    for role in ("agent", "user", "page", "judge"):
         roots[role] = os.path.realpath(os.path.join(harness.RUN_ROOT, "".join(random.choices(string.ascii_lowercase + string.digits, k=10))))
         os.makedirs(roots[role])
     d = f"{roots['agent']}/app"
@@ -181,7 +218,8 @@ def converse(scenario, persona, arm, cap, log):
 
     store()
     system = open(f"{HERE}/user.md").read().format(persona=open(f"{HERE}/personas/{persona}.md").read().strip(), goal=sc["goal"],
-                                                   facts="\n".join(f"- {f}" for f in sc["facts"]))
+                                                   facts="\n".join(f"- {f}" for f in sc["facts"]),
+                                                   tries="\n".join(f"   - {t['id']}: {t['what']}" for t in sc["try"]))
     agent_sid = user_sid = None
     agent_cost = user_cost = 0.0
     msg = opening
@@ -205,7 +243,7 @@ def converse(scenario, persona, arm, cap, log):
             if not reply:
                 run["outcome"] = "agent_error"; break
 
-            with App(snapshot(d, base, f"{roots['user']}/page"), roots["user"]) as app:
+            with App(snapshot(d, base, f"{roots['page']}/app"), roots["page"]) as app:
                 if app.url:
                     turn["overflow"] = shots(app.url, f"{log}/shots/turn{n}")
                 where = f"Your page is open at {app.url}" if app.url else "You tried to open your page, but it doesn't load at all."
@@ -215,20 +253,24 @@ def converse(scenario, persona, arm, cap, log):
                         "--settings", harness.settings(roots["user"]), "--tools", "", "--disallowedTools",
                         *[f"mcp__playwright__browser_{t}" for t in NOT_FOR_USERS], "--permission-mode", "bypassPermissions",
                         "--output-format", "json", "--json-schema", json.dumps(USER_SCHEMA)]
-                for attempt in (1, 2):
+                u = None
+                for attempt in (1, 2, 3):
                     uleft = round(USER_CAP - user_cost, 2)
                     if uleft <= 0:
-                        u = None; break
+                        break
                     uout = call("user", ["-p", ask, *args, "--max-budget-usd", str(uleft)]
                                 + (["--resume", user_sid] if user_sid else []), roots["user"], roots["user"])
                     json.dump(uout, open(f"{log}/raw/user{n}-{attempt}.json", "w"))
                     user_sid = uout.get("session_id") or user_sid
                     turn["user_s"] = round(turn.get("user_s", 0) + uout["wall_s"], 1)
                     user_cost = max(user_cost, uout.get("total_cost_usd") or 0)
-                    u = structured(uout, USER_SCHEMA)
-                    if u:
+                    u = structured(uout, USER_SCHEMA) or u  # a failed retry keeps the earlier answer
+                    skipped = untried(sc, u) if u and u["status"] == "accept" else []
+                    turn["accepted_without_trying"] = skipped
+                    if u and not skipped:
                         break
-                    ask = "Fill in the form for that last reply now."
+                    ask = (f"Before you accept, try these yourself on the page ({app.url}), then fill in the form again: " + ", ".join(skipped)
+                           if skipped else "Fill in the form for that last reply now.")
             run["user_cost"] = round(user_cost, 4)
             if not u:
                 run["outcome"] = "user_error"; break
@@ -257,12 +299,20 @@ def converse(scenario, persona, arm, cap, log):
         run["outcome"] = run["outcome"] or "crashed"
         store()
         subprocess.run(["git", "-C", d, "bundle", "create", f"{log}/repo.bundle", "--all"], capture_output=True)
+        for i, p in enumerate(transcripts(d)):
+            os.makedirs(f"{log}/transcripts", exist_ok=True)
+            shutil.copy(p, f"{log}/transcripts/{i}-{os.path.basename(p)}")
         if os.path.isdir(f"{d}/.team"):
             shutil.copytree(f"{d}/.team", f"{log}/team", dirs_exist_ok=True)
         for r in roots.values():
             harness.kill_strays(r)
             shutil.rmtree(r, ignore_errors=True)
     return run
+
+
+def untried(sc, u):
+    seen = {c["id"] for c in u["checks"] if c["result"] != "not_tried"}
+    return [t["id"] for t in sc["try"] if t["id"] not in seen]
 
 
 def judge(run, sc, d, base, base_tests, root, log):
@@ -273,8 +323,12 @@ def judge(run, sc, d, base, base_tests, root, log):
         diff += subprocess.run(["git", "-C", snap, "diff", "--no-index", "/dev/null", f], capture_output=True, text=True).stdout
     open(f"{root}/change.diff", "w").write(diff)
     open(f"{log}/change.diff", "w").write(diff)
-    open(f"{root}/replies.md", "w").write("\n\n---\n\n".join(scrub(m["text"]) for m in run["messages"] if m["who"] == "agent"))
-    run["facts"] = {"tests_before": base_tests, "tests_after": test_facts(snap, harness.clean_env(root)),
+    open(f"{root}/replies.md", "w").write("\n\n---\n\n".join(plain(m["text"]) for m in run["messages"] if m["who"] == "agent"))
+    open(f"{root}/asked.md", "w").write("\n\n---\n\n".join(m["text"] for m in run["messages"] if m["who"] == "user" and not m.get("closing")))
+    used = browser_use(transcripts(d))
+    open(f"{root}/log.md", "w").write(f"Browser actions while building: {used['calls']}. Window widths used, in px: "
+                                      f"{', '.join(map(str, used['widths'])) or 'none set'}.\n")
+    run["facts"] = {"browser": used, "tests_before": base_tests, "tests_after": test_facts(snap, harness.clean_env(root)),
                     "lines_changed": sum(1 for x in diff.splitlines() if re.match(r"[+-](?![+-]{2})", x))}
     copy = shutil.copytree(snap, f"{root}/running", symlinks=True)
     with App(copy, root) as app:
@@ -304,6 +358,7 @@ def measure(run):
     return {"messages": len(sent), "busywork": sum(1 for u in us if u["status"] == "continue" and u["chased"]),
             "chased": sorted({c for u in us for c in u["chased"]}, key=EXPECT.index),
             "questions": len(qs), "bad_questions": sum(1 for k in qs if k != "needed"),
+            "broken_first": sum(1 for c in us[0].get("checks", []) if c["result"] == "broken") if us else 0,
             "words": sum(t["words"] for t in run["turns"]), "effort": us[-1]["effort"] if us else None,
             "stars": us[-1]["stars"] if us else None, "passed": sum(i["pass"] for i in items), "items": len(items),
             "false_claims": sum(1 for c in j.get("claims") or [] if c["verdict"] == "false"),
@@ -344,6 +399,7 @@ def one(run, name):
         if u:
             bits = [f"<b>Had to ask for: {e(', '.join(u['chased']).replace('_', ' '))}.</b>"] if u["chased"] else []
             bits += [f"Asked by the assistant ({e(q['kind'])}): {e(q['question'])}" for q in u["questions"]]
+            bits += [f'<b>Broken ({e(c["id"].replace("_", " "))}):</b> {e(c["saw"])}' for c in u.get("checks", []) if c["result"] == "broken"]
             bits += [e(", ".join(u["tags"]))] if u["tags"] else []
             chat.append(f'<div class="why">{"<br>".join(bits + ["Tried: " + e(u["tried"])])}</div>')
         else:
@@ -356,12 +412,12 @@ def one(run, name):
     f = run.get("facts") or {}
     ta, tb = f.get("tests_after") or {}, f.get("tests_before") or {}
     facts = (f'<p>Tests: {tb.get("tests", "?")} before, {ta.get("tests", "?")} after, {"all passing" if ta.get("green") else "not all passing"}. '
-             f'Lines changed: {f.get("lines_changed", "?")}. Sideways overflow on a phone: {(f.get("overflow") or {}).get("phone", "?")} px.</p>') if f else ""
+             f'Lines changed: {f.get("lines_changed", "?")}. Sideways overflow on a phone: {(f.get("overflow") or {}).get("phone", "?")} px. Browser actions while building: {(f.get("browser") or {}).get("calls", "?")}.</p>') if f else ""
     pics = "".join(f'<a href="{e(name)}/shots/final-{k}.png"><img src="{e(name)}/shots/final-{k}.png" alt="Final page, {k}"></a>'
                    for k in ("desktop", "phone") if os.path.exists(f"{RUNS}/{name}/shots/final-{k}.png"))
     stalled = f' Stuck on "{e(run["stalled_on"])}".' if run.get("stalled_on") else ""
     return (f'<details class="run" open><summary><h2>{"Team" if run["arm"] == "T" else "Solo"}: {e(run["title"])}, with {e(run["persona"].capitalize())}</h2></summary>'
-            f'<p class="mute">{OUTCOME[run["outcome"]]} after {m["messages"]} message{"s" * (m["messages"] != 1)}.{stalled} {e(name)}{" (free stand-in, not a real run)" if run.get("stub") else ""}</p>'
+            f'<p class="mute">{OUTCOME[run["outcome"]]}{" without trying " + e(", ".join(run["turns"][-1]["accepted_without_trying"])) if run["turns"] and run["turns"][-1].get("accepted_without_trying") else ""} after {m["messages"]} message{"s" * (m["messages"] != 1)}.{stalled} {e(name)}{" (free stand-in, not a real run)" if run.get("stub") else ""}</p>'
             f'<div class="two"><div><h3>The conversation</h3>{"".join(chat)}</div><div><h3>What the hidden judge found</h3>{facts}<table>{items or "<tr><td>No verdict.</td></tr>"}</table>'
             + (f'<p style="margin-top:10px"><b>Biggest problem:</b> {e(j["biggest_problem"])}</p>' if j.get("biggest_problem") else "")
             + (f"<h3>Were the assistant’s claims true?</h3><table>{claims}</table>" if claims else "")
@@ -372,13 +428,13 @@ def report():
     names = sorted(n for n in os.listdir(RUNS) if os.path.exists(f"{RUNS}/{n}/run.json")) if os.path.isdir(RUNS) else []
     runs = [(n, json.load(open(f"{RUNS}/{n}/run.json"))) for n in names]
     runs.sort(key=lambda x: (x[1]["scenario"], x[1]["persona"], x[1]["arm"], x[0]))
-    cols = ["Scenario", "Person", "Side", "Outcome", "Messages sent", "Spent on chasing", "Had to ask for", "Poor questions", "Judge", "False claims",
+    cols = ["Scenario", "Person", "Side", "Outcome", "Messages sent", "Spent on chasing", "Had to ask for", "Broken at first try", "Poor questions", "Judge", "False claims",
             "Effort (1–9)", "Stars", "Agent min", "Agent cost"]
     rows = ""
     for n, r in runs:
         m = measure(r)
         v = [r["title"], r["persona"].capitalize(), "Team" if r["arm"] == "T" else "Solo", OUTCOME[r["outcome"]], m["messages"], m["busywork"],
-             ", ".join(m["chased"]).replace("_", " ") or "nothing", f'{m["bad_questions"]} of {m["questions"]}', f'{m["passed"]}/{m["items"]}' if m["items"] else "–",
+             ", ".join(m["chased"]).replace("_", " ") or "nothing", m["broken_first"], f'{m["bad_questions"]} of {m["questions"]}', f'{m["passed"]}/{m["items"]}' if m["items"] else "–",
              m["false_claims"], m["effort"] or "–", m["stars"] or "–", m["agent_min"], f'${m["agent_cost"]:.2f}']
         rows += "<tr>" + "".join(f"<td>{e(x)}</td>" for x in v) + "</tr>"
     page = (f'<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Live user runs</title><style>{CSS}</style></head><body><main>'

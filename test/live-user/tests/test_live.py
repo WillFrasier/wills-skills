@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Free end-to-end test of the live-user loop with a stand-in for Claude. Needs `npm ci` and Google Chrome."""
-import json, os, sys, tempfile, unittest
+import itertools, json, os, sys, tempfile, unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TMP = tempfile.mkdtemp(prefix="live-user-test-")
@@ -9,9 +9,12 @@ sys.path.insert(0, os.path.dirname(HERE))
 import live  # noqa: E402
 
 
+COUNT = itertools.count(100000)
+
+
 class LiveTest(unittest.TestCase):
     def go(self, persona, arm):
-        return live.converse("limits", persona, arm, 5.0, f"{live.RUNS}/20260101-00000{arm}-limits-{persona}-{arm}")
+        return live.converse("limits", persona, arm, 5.0, f"{live.RUNS}/20260101-{next(COUNT)}-limits-{persona}-{arm}")
 
     def test_both_sides_and_report(self):
         for arm in "ST":
@@ -29,6 +32,15 @@ class LiveTest(unittest.TestCase):
         page = open(f"{live.RUNS}/report.html").read()
         self.assertIn("did anyone test it?", page)
         self.assertIn("&lt;b&gt;tried&lt;/b&gt;", page)
+
+    def test_judge_sees_quotes_as_written(self):
+        self.assertIn('"What we still need"', live.plain('We added "What we still need" and `we.js`.'))
+        self.assertIn("`we.js`", live.plain('We added "What we still need" and `we.js`.'))
+
+    def test_accept_needs_every_try(self):
+        run = self.go("kim", "S")
+        self.assertEqual({c["result"] for c in run["turns"][-1]["user"]["checks"]}, {"worked"})
+        self.assertEqual(len(run["turns"][-1]["user"]["checks"]), 4)  # sent back once for the one it skipped
 
     def test_same_complaint_ends_the_run(self):
         r = self.go("walt", "S")

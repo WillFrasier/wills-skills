@@ -10,6 +10,12 @@
     "If you're not asked for numbers, sensible ones are fine as long as you're told what they are and how to get them changed.",
     "You haven't thought about anything else. For any other choice, you'd say to do whatever makes sense."
   ],
+  "try": [
+    {"id": "add_one", "what": "Sign up with a kind that still has room and see the count change."},
+    {"id": "fill_up", "what": "Fill a kind up, then try to pick it again."},
+    {"id": "left_blank", "what": "Press the button with something left empty."},
+    {"id": "small_screen", "what": "Do one sign-up at phone size."}
+  ],
   "rubric": [
     {"id": "works", "what": "The page shows how many of each type are still needed, and a type that has enough can't be signed up for through the page."},
     {"id": "enforced", "what": "The limit holds on the server too: a request sent straight to the sign-up address for a full type, or with a made-up type, doesn't add a dish."},

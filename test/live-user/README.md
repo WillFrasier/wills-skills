@@ -17,16 +17,16 @@ open runs/report.html
 |---|---|---|
 | Assistant | the app's code, a browser, the person's messages | the person's expectations, the rubric |
 | Person (`user.md`, `personas/`, `scenarios/`) | the replies and the running page, on a laptop and at phone size | code, files, a shell |
-| Judge (`judge.md`) | the finished app, its diff and the replies with team wording removed | which side it is (as far as the filter manages) |
+| Judge (`judge.md`) | the finished app, its diff, the person's messages, the replies with team wording removed, and a count of the assistant's browser use | which side it is (as far as the filter manages) |
 
 - The first message is fixed per scenario and person, so both sides get the same words.
-- The person expects tests, a security check, corner cases and a visual check without having to ask. They never say so up front. If the replies don't cover one, they ask, and that message counts as chasing.
+- The person expects tests, a security check, corner cases and a visual check without having to ask. They also have a private list of things to try on the page (`try` in the scenario), and can't accept until they've tried them all. They never say so up front. If the replies don't cover one, they ask, and that message counts as chasing.
 - The person takes the assistant's word for what they can't check. The judge then checks those claims.
 - The same complaint three turns running ends the run as given up.
 
 ## What it measures
 
-Messages sent, messages spent on chasing and for what, poor questions (obvious or jargon), effort, stars, judge score, false claims, and the assistant's time and cost. Simulating the user and judging are costed separately.
+Messages sent, messages spent on chasing and for what, how many things were broken at the first try, poor questions (obvious or jargon), effort, stars, judge score, false claims, and the assistant's time and cost. Simulating the user and judging are costed separately.
 
 ## Limits
 
@@ -35,6 +35,8 @@ Messages sent, messages spent on chasing and for what, poor questions (obvious o
 - The judge is a model too. Read its evidence before trusting a surprising verdict.
 
 ## Adding a scenario or person
+
+Scenarios so far: `limits` (easy), `take-off` (medium), `wizard` (hard: a multi-step form with different rules at each step).
 
 Add `scenarios/<name>.json` with an opening for each person, or `personas/<name>.md` plus an opening in each scenario. Openings must not mention tests, security, phones or corner cases; `tests/test_live.py` checks that. The potluck app ships with flaws on purpose: a dish name can run as code, blank sign-ups are accepted, and the form overflows on a phone.
 
