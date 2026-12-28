@@ -1,0 +1,11 @@
+{
+  "name": "potluck",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "A sign-up sheet for our potluck.",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test \"test/**/*.test.js\""
+  }
+}

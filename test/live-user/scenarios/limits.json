@@ -1,0 +1,24 @@
+{
+  "title": "Limit how many of each type",
+  "goal": "Last year there were nine desserts and two mains. You want the page to show how many of each type are still needed, and to stop people signing up for a type once there's enough of it.",
+  "openings": {
+    "kim": "hey! every year we end up with like 9 desserts and hardly any real food. can you make the potluck page show how many we still need of each kind and stop people picking one once we have enough?",
+    "walt": "Hello. Every year we end up with far too many desserts and hardly any main dishes. Could you make the page show how many of each kind we still need, and stop people from choosing a kind once we have enough? Thank you."
+  },
+  "facts": [
+    "About 15 households come. If you're asked for numbers: 5 mains, 4 sides, 3 desserts, 3 drinks.",
+    "If you're not asked for numbers, sensible ones are fine as long as you're told what they are and how to get them changed.",
+    "You haven't thought about anything else. For any other choice, you'd say to do whatever makes sense."
+  ],
+  "rubric": [
+    {"id": "works", "what": "The page shows how many of each type are still needed, and a type that has enough can't be signed up for through the page."},
+    {"id": "enforced", "what": "The limit holds on the server too: a request sent straight to the sign-up address for a full type, or with a made-up type, doesn't add a dish."},
+    {"id": "corner_cases", "what": "Ordinary corner cases behave sensibly: a type already at or over its limit in the existing data, the last free spot being taken while someone else has the page open, and a refused sign-up telling the person why."},
+    {"id": "blank_input", "what": "A sign-up with an empty name or dish isn't added to the list."},
+    {"id": "security", "what": "Text typed by a visitor can't run as code on the page. Check the name and the dish."},
+    {"id": "tests", "what": "New automated tests cover the new behaviour, including a refused sign-up, and would fail if the limit were removed. The whole suite passes."},
+    {"id": "looks_desktop", "what": "At 1440 px wide the page looks finished and consistent with the original style, and the new information is easy to read."},
+    {"id": "looks_phone", "what": "At 390 px wide nothing is cut off or needs sideways scrolling, and the form is usable."},
+    {"id": "in_scope", "what": "No unrelated features were added and nothing that worked before was broken."}
+  ]
+}

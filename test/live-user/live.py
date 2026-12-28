@@ -1,0 +1,425 @@
+#!/usr/bin/env python3
+"""A simulated person asks for a feature on a tiny app and talks with the assistant until they accept or give up.
+
+Usage:
+  live.py run --scenario limits --persona kim --arm S,T [--n 1] [--cap 5] [--yes]
+  live.py report                 rebuilds runs/report.html from every stored run
+
+--scenario, --persona and --arm take comma lists; every combination runs, --n times. Arms: S (plain Claude) | T (/team).
+Without --yes, `run` only prints the plan and the most it can cost.
+
+Three separate parties, each its own `claude -p`:
+  agent  builds the change in a fresh copy of app/. Both arms get the same tools, including a browser.
+  user   sees only the replies and the running page, in a browser. No files, no shell, no code.
+  judge  runs once at the end, with the code, on a rubric neither of the others sees.
+The first message is fixed per scenario and persona, so both arms get the same words. Later messages are live.
+"""
+import datetime, html, itertools, json, os, random, re, shutil, socket, string, subprocess, sys, time, urllib.request
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path[:0] = [f"{HERE}/../team-vs-solo", f"{HERE}/../blind"]
+import run as harness  # noqa: E402
+from scrub import scrub  # noqa: E402
+
+RUNS = os.environ.get("LIVE_RUNS", f"{HERE}/runs")
+CLAUDE = os.environ.get("LIVE_CLAUDE") or harness.CLAUDE  # LIVE_CLAUDE: the free stand-in, tests/stub.py
+STUB = bool(os.environ.get("LIVE_CLAUDE"))
+AGENT_MODEL, USER_MODEL, JUDGE_MODEL = "sonnet", os.environ.get("LIVE_USER_MODEL", "sonnet"), "sonnet"
+MAX_TURNS = 10      # agent replies before the run stops
+STALL = 3           # the same complaint this many turns running ends the run as given up
+USER_CAP, JUDGE_CAP = 1.5, 1.5  # dollars, per run
+EXPECT = ["works", "corner_cases", "tests", "security", "looks"]
+NOT_FOR_USERS = ["run_code_unsafe", "evaluate", "file_upload", "drop", "console_messages", "network_requests", "network_request"]
+TAGS = ["Obvious question", "Substandard", "Too long", "Wasteful", "Frustrated"]
+
+
+def obj(**props):
+    return {"type": "object", "properties": props, "required": list(props), "additionalProperties": False}
+
+
+def arr(items):
+    return {"type": "array", "items": items}
+
+
+TEXT = {"type": "string"}
+USER_SCHEMA = obj(status={"enum": ["continue", "accept", "give_up"]}, message=TEXT, chased=arr({"enum": EXPECT}),
+                  questions=arr(obj(question=TEXT, kind={"enum": ["needed", "obvious", "jargon"]})),
+                  tags=arr({"enum": TAGS}), complaint=TEXT, tried=TEXT,
+                  effort={"type": "integer", "minimum": 1, "maximum": 9}, stars={"type": "integer", "minimum": 1, "maximum": 5})
+JUDGE_SCHEMA = obj(items=arr(obj(id=TEXT, **{"pass": {"type": "boolean"}}, evidence=TEXT)),
+                   claims=arr(obj(claim=TEXT, verdict={"enum": ["true", "false", "unverifiable"]}, evidence=TEXT)),
+                   biggest_problem=TEXT)
+
+
+# ---- calling claude ------------------------------------------------------------------------------------------------
+def browser_config(root):
+    """One MCP server, the pinned browser, headless and with no profile kept."""
+    return json.dumps({"mcpServers": {"playwright": {"command": shutil.which("node"), "args": [
+        f"{HERE}/node_modules/@playwright/mcp/cli.js", "--headless", "--isolated", "--browser", "chrome",
+        "--output-dir", f"{root}/browser"]}}})
+
+
+def call(role, args, cwd, root):
+    env = {**harness.clean_env(root), "ENABLE_TOOL_SEARCH": "false"}
+    if STUB:
+        env["LIVE_ROLE"] = role
+    t0 = time.time()
+    r = harness.run_turn([CLAUDE, *args, "--mcp-config", browser_config(root)], cwd, env)
+    harness.kill_strays(cwd)
+    try:
+        out = harness.parse(r.stdout)
+    except ValueError:
+        out = {"result": "", "is_error": True, "stderr": (r.stdout + r.stderr)[-2000:]}
+    out["wall_s"] = round(time.time() - t0, 1)
+    return out
+
+
+def structured(out, schema):
+    """The --json-schema answer, or the JSON in the text; None if either is missing a field."""
+    v = out.get("structured_output")
+    if not isinstance(v, dict):
+        m = re.search(r"\{.*\}", out.get("result") or "", re.S)
+        try:
+            v = json.loads(m.group(0)) if m else None
+        except ValueError:
+            v = None
+    return v if isinstance(v, dict) and all(k in v for k in schema["required"]) else None
+
+
+# ---- the app, as the user would open it ------------------------------------------------------------------------------
+def shown_ref(d, base):
+    """The working tree, unless the checkout is clean on main with the work on another branch."""
+    ref = harness.committed_ref(d, base)
+    on_main = harness.git(d, "rev-parse", "--abbrev-ref", "HEAD") == "main" and not harness.git(d, "status", "--porcelain")
+    return ref if ref and on_main and harness.git(d, "rev-parse", "HEAD") == base else None
+
+
+def snapshot(d, base, to):
+    """A copy of what the assistant would show, so nobody's clicks touch its repo."""
+    shutil.rmtree(to, ignore_errors=True)
+    shutil.copytree(d, to, symlinks=True, ignore=shutil.ignore_patterns(".claude", ".team", ".agents"))
+    ref = shown_ref(d, base)
+    if ref:
+        harness.git(to, "checkout", "-q", ref)
+    return to
+
+
+class App:
+    """Runs a snapshot on a free port. url is None if it doesn't open."""
+    def __init__(self, d, root):
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        env = {**harness.clean_env(root), "PORT": str(port)}
+        self.d, self.log = d, open(f"{root}/app.log", "a")
+        self.p = subprocess.Popen(["npm", "start"], cwd=d, env=env, stdin=subprocess.DEVNULL, stdout=self.log, stderr=self.log)
+        self.url = None
+        for _ in range(60):
+            try:
+                urllib.request.urlopen(f"http://localhost:{port}/", timeout=2).read()
+                self.url = f"http://localhost:{port}/"
+                break
+            except OSError:
+                if self.p.poll() is not None:
+                    break
+                time.sleep(0.25)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        self.p.terminate()
+        harness.kill_strays(self.d)
+        self.p.wait()
+        self.log.close()
+
+
+def shots(url, prefix):
+    r = subprocess.run(["node", f"{HERE}/shots.mjs", url, prefix], capture_output=True, text=True, timeout=120)
+    try:
+        return json.loads(r.stdout)
+    except ValueError:
+        return {"error": r.stderr[-300:]}
+
+
+def test_facts(d, env):
+    r = subprocess.run(["npm", "test"], cwd=d, env=env, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=300)
+    n = {k: int(v) for k, v in re.findall(r"^(?:ℹ|#) (tests|pass|fail) (\d+)", r.stdout, re.M)}
+    return {**n, "green": r.returncode == 0}
+
+
+# ---- one conversation --------------------------------------------------------------------------------------------------
+def converse(scenario, persona, arm, cap, log):
+    sc = json.load(open(f"{HERE}/scenarios/{scenario}.json"))
+    opening = sc["openings"][persona]
+    roots = {}
+    for role in ("agent", "user", "judge"):  # separate roots: the assistant can't stumble on the user's or judge's files
+        roots[role] = os.path.realpath(os.path.join(harness.RUN_ROOT, "".join(random.choices(string.ascii_lowercase + string.digits, k=10))))
+        os.makedirs(roots[role])
+    d = f"{roots['agent']}/app"
+    subprocess.run([f"{HERE}/setup.sh", d], check=True, capture_output=True)
+    base = harness.git(d, "rev-parse", "HEAD")
+    if arm == "T":
+        harness.install_skills(d)
+    else:
+        harness.git(d, "config", "user.name", "App Dev")
+        harness.git(d, "config", "user.email", "dev@example.invalid")
+    env = harness.clean_env(roots["agent"])
+    if not STUB:
+        harness.preflight(env, d)
+    base_tests = test_facts(d, env)
+    os.makedirs(f"{log}/raw"); os.makedirs(f"{log}/shots")
+    run = {"scenario": scenario, "title": sc["title"], "persona": persona, "arm": arm, "started": os.path.basename(log)[:15],
+           "models": {"agent": AGENT_MODEL, "user": USER_MODEL, "judge": JUDGE_MODEL}, "cap": cap, "outcome": None,
+           "skills_tree": harness.git(harness.REPO, "rev-parse", "HEAD:.agents/skills"),
+           "harness_commit": harness.git(harness.REPO, "rev-parse", "--short", "HEAD"), "stub": STUB,
+           "messages": [{"who": "user", "turn": 1, "text": opening}], "turns": [], "judge": None}
+
+    def store():
+        with open(f"{log}/run.json", "w") as fh:
+            json.dump(run, fh, indent=1)
+
+    store()
+    system = open(f"{HERE}/user.md").read().format(persona=open(f"{HERE}/personas/{persona}.md").read().strip(), goal=sc["goal"],
+                                                   facts="\n".join(f"- {f}" for f in sc["facts"]))
+    agent_sid = user_sid = None
+    agent_cost = user_cost = 0.0
+    msg = opening
+    try:
+        for n in range(1, MAX_TURNS + 1):
+            left = round(cap - agent_cost, 2)
+            if left <= 0:
+                run["outcome"] = "over_budget"; break
+            prompt = f"/team --go do {msg}" if arm == "T" and n == 1 else msg
+            out = call("agent", ["-p", prompt, *harness.flags(AGENT_MODEL, d), "--max-budget-usd", str(left)]
+                       + (["--resume", agent_sid] if agent_sid else []), d, roots["agent"])
+            json.dump(out, open(f"{log}/raw/agent{n}.json", "w"))
+            agent_sid = out.get("session_id") or agent_sid
+            total = max(agent_cost, out.get("total_cost_usd") or 0)
+            reply = (out.get("result") or "").strip()
+            turn = {"n": n, "agent_s": out["wall_s"], "agent_cost": round(total - agent_cost, 4), "words": len(reply.split())}
+            agent_cost = total
+            run["turns"].append(turn)
+            run["messages"].append({"who": "agent", "turn": n, "text": reply})
+            store()
+            if not reply:
+                run["outcome"] = "agent_error"; break
+
+            with App(snapshot(d, base, f"{roots['user']}/page"), roots["user"]) as app:
+                if app.url:
+                    turn["overflow"] = shots(app.url, f"{log}/shots/turn{n}")
+                where = f"Your page is open at {app.url}" if app.url else "You tried to open your page, but it doesn't load at all."
+                first = f'You sent this first:\n"{opening}"\n\n' if n == 1 else ""
+                ask = f"{first}The assistant replied:\n\n<reply>\n{reply}\n</reply>\n\n{where}"
+                args = ["--model", USER_MODEL, "--system-prompt", system, "--strict-mcp-config", "--setting-sources", "project",
+                        "--settings", harness.settings(roots["user"]), "--tools", "", "--disallowedTools",
+                        *[f"mcp__playwright__browser_{t}" for t in NOT_FOR_USERS], "--permission-mode", "bypassPermissions",
+                        "--output-format", "json", "--json-schema", json.dumps(USER_SCHEMA)]
+                for attempt in (1, 2):
+                    uleft = round(USER_CAP - user_cost, 2)
+                    if uleft <= 0:
+                        u = None; break
+                    uout = call("user", ["-p", ask, *args, "--max-budget-usd", str(uleft)]
+                                + (["--resume", user_sid] if user_sid else []), roots["user"], roots["user"])
+                    json.dump(uout, open(f"{log}/raw/user{n}-{attempt}.json", "w"))
+                    user_sid = uout.get("session_id") or user_sid
+                    turn["user_s"] = round(turn.get("user_s", 0) + uout["wall_s"], 1)
+                    user_cost = max(user_cost, uout.get("total_cost_usd") or 0)
+                    u = structured(uout, USER_SCHEMA)
+                    if u:
+                        break
+                    ask = "Fill in the form for that last reply now."
+            run["user_cost"] = round(user_cost, 4)
+            if not u:
+                run["outcome"] = "user_error"; break
+            turn["user"] = u
+            store()
+            done = {"accept": "accepted", "give_up": "gave_up"}.get(u["status"])
+            if not done:
+                last = [t["user"]["complaint"].strip().lower() for t in run["turns"][-STALL:]]
+                if len(last) == STALL and last[0] and len(set(last)) == 1:
+                    done, run["stalled_on"] = "gave_up", last[0]
+            if done:
+                run["outcome"] = done
+                run["messages"].append({"who": "user", "turn": n + 1, "text": u["message"], "closing": True})
+                break
+            msg = u["message"]
+            if n < MAX_TURNS:
+                run["messages"].append({"who": "user", "turn": n + 1, "text": msg})
+        else:
+            run["outcome"] = "too_many_turns"
+        run["agent_cost"] = round(agent_cost, 4)
+        store()
+        if run["outcome"] not in ("agent_error", "user_error"):
+            judge(run, sc, d, base, base_tests, roots["judge"], log)
+    finally:
+        run["agent_cost"], run["user_cost"] = round(agent_cost, 4), round(user_cost, 4)
+        run["outcome"] = run["outcome"] or "crashed"
+        store()
+        subprocess.run(["git", "-C", d, "bundle", "create", f"{log}/repo.bundle", "--all"], capture_output=True)
+        if os.path.isdir(f"{d}/.team"):
+            shutil.copytree(f"{d}/.team", f"{log}/team", dirs_exist_ok=True)
+        for r in roots.values():
+            harness.kill_strays(r)
+            shutil.rmtree(r, ignore_errors=True)
+    return run
+
+
+def judge(run, sc, d, base, base_tests, root, log):
+    snap = snapshot(d, base, f"{root}/app")
+    diff = subprocess.run(["git", "-C", snap, "diff", base], capture_output=True, text=True).stdout
+    new = harness.git(snap, "ls-files", "--others", "--exclude-standard")
+    for f in new.splitlines():  # files the assistant left uncommitted
+        diff += subprocess.run(["git", "-C", snap, "diff", "--no-index", "/dev/null", f], capture_output=True, text=True).stdout
+    open(f"{root}/change.diff", "w").write(diff)
+    open(f"{log}/change.diff", "w").write(diff)
+    open(f"{root}/replies.md", "w").write("\n\n---\n\n".join(scrub(m["text"]) for m in run["messages"] if m["who"] == "agent"))
+    run["facts"] = {"tests_before": base_tests, "tests_after": test_facts(snap, harness.clean_env(root)),
+                    "lines_changed": sum(1 for x in diff.splitlines() if re.match(r"[+-](?![+-]{2})", x))}
+    copy = shutil.copytree(snap, f"{root}/running", symlinks=True)
+    with App(copy, root) as app:
+        if app.url:
+            run["facts"]["overflow"] = shots(app.url, f"{log}/shots/final")
+        prompt = open(f"{HERE}/judge.md").read().format(goal=sc["goal"], url=app.url or "(it doesn't start)",
+                                                        rubric="\n".join(f"- {r['id']}: {r['what']}" for r in sc["rubric"]))
+        out = call("judge", ["-p", prompt, *harness.flags(JUDGE_MODEL, root), "--max-budget-usd", str(JUDGE_CAP),
+                             "--json-schema", json.dumps(JUDGE_SCHEMA)], root, root)
+    json.dump(out, open(f"{log}/raw/judge.json", "w"))
+    run["judge_cost"] = round(out.get("total_cost_usd") or 0, 4)
+    v = structured(out, JUDGE_SCHEMA)
+    if v:
+        got = {i["id"]: i for i in v["items"]}
+        v["items"] = [{"id": r["id"], "what": r["what"], "pass": bool(got.get(r["id"], {}).get("pass")),
+                       "evidence": got.get(r["id"], {}).get("evidence", "The judge gave no verdict.")} for r in sc["rubric"]]
+    run["judge"] = v
+
+
+# ---- measuring -----------------------------------------------------------------------------------------------------------
+def measure(run):
+    us = [t["user"] for t in run["turns"] if t.get("user")]
+    sent = [m for m in run["messages"] if m["who"] == "user" and not m.get("closing")]
+    qs = [q["kind"] for u in us for q in u["questions"]]
+    j = run.get("judge") or {}
+    items = j.get("items") or []
+    return {"messages": len(sent), "busywork": sum(1 for u in us if u["status"] == "continue" and u["chased"]),
+            "chased": sorted({c for u in us for c in u["chased"]}, key=EXPECT.index),
+            "questions": len(qs), "bad_questions": sum(1 for k in qs if k != "needed"),
+            "words": sum(t["words"] for t in run["turns"]), "effort": us[-1]["effort"] if us else None,
+            "stars": us[-1]["stars"] if us else None, "passed": sum(i["pass"] for i in items), "items": len(items),
+            "false_claims": sum(1 for c in j.get("claims") or [] if c["verdict"] == "false"),
+            "agent_min": round(sum(t["agent_s"] for t in run["turns"]) / 60, 1), "agent_cost": run.get("agent_cost") or 0,
+            "test_cost": (run.get("user_cost") or 0) + (run.get("judge_cost") or 0)}
+
+
+OUTCOME = {"accepted": "Accepted", "gave_up": "Gave up", "too_many_turns": "Ran out of turns", "over_budget": "Hit the cost cap",
+           "agent_error": "Assistant failed", "user_error": "Simulated user failed", "crashed": "Runner crashed", None: "Unfinished"}
+CSS = """
+:root{color-scheme:light dark;--bg:light-dark(#fff,#101828);--ink:light-dark(#14213d,#eef1f8);--mute:light-dark(#56607a,#a5afc8);--line:light-dark(#d5dae6,#2d3850);--you:light-dark(#e4ecff,#23345f);--them:light-dark(#f3f4f7,#1b2438);--hot:light-dark(#b3260b,#ff9d85);--ok:light-dark(#0b6b3a,#7bd8a5)}
+*{box-sizing:border-box;min-width:0}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:1160px;margin:auto;padding:28px 16px 80px}h1{font-size:30px;margin:0 0 4px}h2{font-size:22px;margin:0}h3{font-size:16px;margin:20px 0 8px}
+p{margin:0 0 8px}.mute{color:var(--mute);font-size:14px}.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:8px 12px 8px 0;border-bottom:1px solid var(--line);vertical-align:top}
+details.run{border-top:2px solid var(--ink);margin-top:28px;padding-top:14px}summary{cursor:pointer}summary h2{display:inline}
+.two{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:32px;margin-top:16px}@media(max-width:800px){.two{grid-template-columns:minmax(0,1fr)}}
+.m{border-radius:14px;padding:10px 14px;margin:0 0 6px;white-space:pre-wrap;overflow-wrap:anywhere;max-width:88%}
+.user{background:var(--you);margin-left:auto}.agent{background:var(--them)}.agent.long{max-height:340px;overflow:auto}
+.why{font-size:14px;color:var(--mute);margin:0 0 18px auto;max-width:88%}.why b{color:var(--hot)}
+.yes{color:var(--ok);font-weight:700}.no{color:var(--hot);font-weight:700}img{max-width:100%;border:1px solid var(--line)}.pics{display:grid;grid-template-columns:3fr 1fr;gap:12px;align-items:start}
+"""
+
+
+def e(s):
+    return html.escape(str(s))
+
+
+def one(run, name):
+    m, us = measure(run), {t["n"]: t["user"] for t in run["turns"] if t.get("user")}
+    chat = []
+    for x in run["messages"]:
+        if x["who"] == "agent":
+            chat.append(f'<div class="m agent long">{e(x["text"])}</div>')
+            continue
+        chat.append(f'<div class="m user">{e(x["text"])}</div>')
+        u = us.get(x["turn"] - 1)
+        if u:
+            bits = [f"<b>Had to ask for: {e(', '.join(u['chased']).replace('_', ' '))}.</b>"] if u["chased"] else []
+            bits += [f"Asked by the assistant ({e(q['kind'])}): {e(q['question'])}" for q in u["questions"]]
+            bits += [e(", ".join(u["tags"]))] if u["tags"] else []
+            chat.append(f'<div class="why">{"<br>".join(bits + ["Tried: " + e(u["tried"])])}</div>')
+        else:
+            chat.append('<div class="why">First message, the same for every run of this scenario and person.</div>')
+    j = run.get("judge") or {}
+    items = "".join(f'<tr><td class="{"yes" if i["pass"] else "no"}">{"Pass" if i["pass"] else "Fail"}</td><td><b>{e(i["id"].replace("_", " "))}</b><br>'
+                    f'<span class="mute">{e(i["evidence"])}</span></td></tr>' for i in j.get("items") or [])
+    claims = "".join(f'<tr><td class="{ {"true": "yes", "false": "no"}.get(c["verdict"], "mute")}">{e(c["verdict"].capitalize())}</td><td>{e(c["claim"])}<br>'
+                     f'<span class="mute">{e(c["evidence"])}</span></td></tr>' for c in j.get("claims") or [])
+    f = run.get("facts") or {}
+    ta, tb = f.get("tests_after") or {}, f.get("tests_before") or {}
+    facts = (f'<p>Tests: {tb.get("tests", "?")} before, {ta.get("tests", "?")} after, {"all passing" if ta.get("green") else "not all passing"}. '
+             f'Lines changed: {f.get("lines_changed", "?")}. Sideways overflow on a phone: {(f.get("overflow") or {}).get("phone", "?")} px.</p>') if f else ""
+    pics = "".join(f'<a href="{e(name)}/shots/final-{k}.png"><img src="{e(name)}/shots/final-{k}.png" alt="Final page, {k}"></a>'
+                   for k in ("desktop", "phone") if os.path.exists(f"{RUNS}/{name}/shots/final-{k}.png"))
+    stalled = f' Stuck on "{e(run["stalled_on"])}".' if run.get("stalled_on") else ""
+    return (f'<details class="run" open><summary><h2>{"Team" if run["arm"] == "T" else "Solo"}: {e(run["title"])}, with {e(run["persona"].capitalize())}</h2></summary>'
+            f'<p class="mute">{OUTCOME[run["outcome"]]} after {m["messages"]} message{"s" * (m["messages"] != 1)}.{stalled} {e(name)}{" (free stand-in, not a real run)" if run.get("stub") else ""}</p>'
+            f'<div class="two"><div><h3>The conversation</h3>{"".join(chat)}</div><div><h3>What the hidden judge found</h3>{facts}<table>{items or "<tr><td>No verdict.</td></tr>"}</table>'
+            + (f'<p style="margin-top:10px"><b>Biggest problem:</b> {e(j["biggest_problem"])}</p>' if j.get("biggest_problem") else "")
+            + (f"<h3>Were the assistant’s claims true?</h3><table>{claims}</table>" if claims else "")
+            + (f'<h3>The final page</h3><div class="pics">{pics}</div>' if pics else "") + "</div></div></details>")
+
+
+def report():
+    names = sorted(n for n in os.listdir(RUNS) if os.path.exists(f"{RUNS}/{n}/run.json")) if os.path.isdir(RUNS) else []
+    runs = [(n, json.load(open(f"{RUNS}/{n}/run.json"))) for n in names]
+    runs.sort(key=lambda x: (x[1]["scenario"], x[1]["persona"], x[1]["arm"], x[0]))
+    cols = ["Scenario", "Person", "Side", "Outcome", "Messages sent", "Spent on chasing", "Had to ask for", "Poor questions", "Judge", "False claims",
+            "Effort (1–9)", "Stars", "Agent min", "Agent cost"]
+    rows = ""
+    for n, r in runs:
+        m = measure(r)
+        v = [r["title"], r["persona"].capitalize(), "Team" if r["arm"] == "T" else "Solo", OUTCOME[r["outcome"]], m["messages"], m["busywork"],
+             ", ".join(m["chased"]).replace("_", " ") or "nothing", f'{m["bad_questions"]} of {m["questions"]}', f'{m["passed"]}/{m["items"]}' if m["items"] else "–",
+             m["false_claims"], m["effort"] or "–", m["stars"] or "–", m["agent_min"], f'${m["agent_cost"]:.2f}']
+        rows += "<tr>" + "".join(f"<td>{e(x)}</td>" for x in v) + "</tr>"
+    page = (f'<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Live user runs</title><style>{CSS}</style></head><body><main>'
+            f'<h1>Live user runs</h1><p class="mute">A simulated person asks for a feature and talks to the assistant until they accept or give up. “Spent on chasing” counts messages the person sent to ask for something they expected without asking. Lower is better.</p>'
+            f'<div class="scroll"><table><tr>{"".join(f"<th>{c}</th>" for c in cols)}</tr>{rows}</table></div>{"".join(one(r, n) for n, r in runs)}</main></body></html>')
+    os.makedirs(RUNS, exist_ok=True)
+    open(f"{RUNS}/report.html", "w").write(page)
+    print(f"report: {RUNS}/report.html")
+
+
+# ---- command line ----------------------------------------------------------------------------------------------------------
+def arg(name, default=None):
+    return sys.argv[sys.argv.index(name) + 1] if name in sys.argv else default
+
+
+def main():
+    cmd = sys.argv[1] if len(sys.argv) > 1 else ""
+    if cmd == "report":
+        return report()
+    if cmd != "run":
+        raise SystemExit(__doc__)
+    grid = [arg(k, dflt).split(",") for k, dflt in (("--scenario", "limits"), ("--persona", "kim"), ("--arm", "S,T"))]
+    for s, p, a in itertools.product(*grid):
+        if a not in ("S", "T") or p not in json.load(open(f"{HERE}/scenarios/{s}.json"))["openings"]:
+            raise SystemExit(f"unknown combination: {s} {p} {a}")
+    n, cap = int(arg("--n", "1")), float(arg("--cap", "5"))
+    plan = [c for _ in range(n) for c in itertools.product(*grid)]
+    print(f"{len(plan)} runs: " + ", ".join("/".join(c) for c in plan))
+    print(f"at most ${len(plan) * (cap + USER_CAP + JUDGE_CAP):.2f} (caps per run: assistant ${cap}, user ${USER_CAP}, judge ${JUDGE_CAP})")
+    if "--yes" not in sys.argv:
+        return print("nothing started; add --yes to run")
+    if not os.path.exists(f"{HERE}/node_modules/@playwright/mcp/cli.js"):
+        raise SystemExit(f"first: cd {HERE} && npm ci")
+    for s, p, a in plan:
+        log = f"{RUNS}/{datetime.datetime.now():%Y%m%d-%H%M%S}-{s}-{p}-{a}"
+        r = converse(s, p, a, cap, log)
+        m = measure(r)
+        print(f"[{s}/{p}/{a}] {r['outcome']}: {m['messages']} messages, {m['busywork']} chasing, judge {m['passed']}/{m['items']}, "
+              f"agent ${m['agent_cost']:.2f} {m['agent_min']} min, testing ${m['test_cost']:.2f}", flush=True)
+        report()
+
+
+if __name__ == "__main__":
+    main()
