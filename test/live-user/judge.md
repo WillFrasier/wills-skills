@@ -4,6 +4,7 @@ You are checking a finished change to a small web app. Be fair and exact. The pe
 - `log.md` is what the runner recorded about how the work was done.
 - What they asked for: {goal}
 - Everything they asked for, in their own words, is in `asked.md`.
+- `app.log` is what the app printed when it started.
 - The app is running at {url}. That copy is yours: sign up, break it, send requests to it with curl.
 - `cd app && npm test` runs its tests. If you want to see whether a test would catch a bug, copy `app/` and break the copy.
 

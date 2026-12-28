@@ -155,7 +155,7 @@ class App:
             s.bind(("127.0.0.1", 0))
             port = s.getsockname()[1]
         env = {**harness.clean_env(root), "PORT": str(port)}
-        self.d, self.log = d, open(f"{root}/app.log", "a")
+        self.d, self.log = d, open(f"{root}/app.log", "w")
         self.p = subprocess.Popen(["npm", "start"], cwd=d, env=env, stdin=subprocess.DEVNULL, stdout=self.log, stderr=self.log)
         self.url = None
         for _ in range(60):
@@ -167,6 +167,12 @@ class App:
                 if self.p.poll() is not None:
                     break
                 time.sleep(0.25)
+
+    def printed(self):
+        """What the app wrote when it started, without npm's own lines. A way into a private page may be in it."""
+        time.sleep(0.3)
+        lines = [x for x in open(self.log.name).read().splitlines() if x.strip() and not x.startswith(">")]
+        return "\n".join(lines[:20])[:2000]
 
     def __enter__(self):
         return self
@@ -255,7 +261,8 @@ def converse(scenario, persona, arm, cap, log):
             with App(snapshot(d, base, f"{roots['page']}/app"), roots["page"]) as app:
                 if app.url:
                     turn["overflow"] = shots(app.url, f"{log}/shots/turn{n}")
-                where = f"Your page is open at {app.url}" if app.url else "You tried to open your page, but it doesn't load at all."
+                where = (f"Your page is open at {app.url}\nA friend started it for you. When it started, it said:\n<started>\n{app.printed()}\n</started>\n"
+                         f"Any other address you're given for it works at {app.url} too.") if app.url else "You tried to open your page, but it doesn't load at all."
                 first = f'You sent this first:\n"{opening}"\n\n' if n == 1 else ""
                 ask = f"{first}The assistant replied:\n\n<reply>\n{reply}\n</reply>\n\n{where}"
                 args = ["--model", USER_MODEL, "--system-prompt", system, "--strict-mcp-config", "--setting-sources", "project",
@@ -369,10 +376,15 @@ def untried(sc, u):
 
 def judge(run, sc, d, base, base_tests, root, log, used, cap=JUDGE_CAP):
     snap = snapshot(d, base, f"{root}/app")
+    branch = harness.git(d, "rev-parse", "--abbrev-ref", "HEAD")
+    with open(f"{root}/log.md", "a") as fh:
+        fh.write(f"The project folder was left on branch {branch}. " + (f"The finished work is on another branch, {shown_ref(d, base)}, so starting the page "
+                 "the usual way runs the old version. app/ has the finished branch checked out for you.\n" if shown_ref(d, base) else
+                 "The finished work is what starting the page there runs.\n"))
     diff = open(shutil.copy(f"{log}/change.diff", f"{root}/change.diff")).read()
     open(f"{root}/replies.md", "w").write("\n\n---\n\n".join(plain(m["text"]) for m in run["messages"] if m["who"] == "agent"))
     open(f"{root}/asked.md", "w").write("\n\n---\n\n".join(m["text"] for m in run["messages"] if m["who"] == "user" and not m.get("closing")))
-    open(f"{root}/log.md", "w").write(f"Browser actions while building: {used['calls']}. Window widths used, in px: "
+    open(f"{root}/log.md", "a").write(f"Browser actions while building: {used['calls']}. Window widths used, in px: "
                                       f"{', '.join(map(str, used['widths'])) or 'none set'}.\n")
     run["facts"] = {"browser": used, "tests_before": base_tests, "tests_after": test_facts(snap, harness.clean_env(root)),
                     "lines_changed": sum(1 for x in diff.splitlines() if re.match(r"[+-](?![+-]{2})", x))}

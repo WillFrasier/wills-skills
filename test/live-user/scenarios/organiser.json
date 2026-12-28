@@ -1,0 +1,50 @@
+{
+  "title": "Waiting lists, private links and an organiser page",
+  "goal": "You spend every evening before the party fixing the list by hand. You want limits with a waiting list that looks after itself, neighbours who can change their own sign-up, and one private page where you can run the whole thing and lock it when it's final.",
+  "openings": {
+    "kim": "hey! im spending every evening fixing the potluck list by hand so can you make it look after itself? this is what i need\n\nonly 3 of each kind. if a kind is full you can still sign up but you go on a waiting list for it, and when someone drops out the first one waiting gets the spot\n\nwhen you sign up you get your own private link so you can come back and change what youre bringing or take yourself off. no passwords, my neighbours will never remember them. if you change to a different kind and its full you go on the waiting list for that one\n\nand i need a page just for me where i can see everyone incl whos waiting, take anyone off, and let someone in off the waiting list even if its full. plus a lock button for when the list is final, after that nobody can sign up or change anything except me, and i can unlock it again. thx!!",
+    "walt": "Hello. I spend every evening correcting the potluck list by hand, and I would like it to look after itself, please.\n\nThere should be no more than 3 of each kind. If a kind is full, people can still sign up, but they go on a waiting list for it. When somebody drops out, the first person waiting gets the place.\n\nWhen people sign up they should get their own private link, so that they can come back and change what they are bringing or take themselves off. No passwords, please. If they change to a different kind that is full, they go on the waiting list for that kind.\n\nI also need a page only for me, where I can see everyone, including those waiting, remove anyone, and let somebody in from the waiting list even if the kind is full. I would like a lock button for when the list is final. After that nobody can sign up or change anything except me, and I can unlock it again. Thank you."
+  },
+  "facts": [
+    "The rules in your first message are all the rules you have. For anything they don't settle, you'd say to do whatever makes sense.",
+    "You don't mind a password or a secret link for your own page, as long as you're told what it is.",
+    "The people already on the list should stay on it. They have no private link, and you're happy to look after those yourself.",
+    "You'd assume neighbours can't get into your page or change each other's sign-ups. You only mention it if you're asked, or if you find out they can."
+  ],
+  "try": [
+    {"id": "sign_up", "what": "Sign up with a kind that has room, and find your private link."},
+    {"id": "waiting", "what": "Sign up with a kind that's full, and see whether it's clear that you're waiting."},
+    {"id": "own_change", "what": "Use a private link to change what you're bringing, including to a kind that's full."},
+    {"id": "own_remove", "what": "Use a private link to take yourself off, then open that link again."},
+    {"id": "gets_spot", "what": "Free up a spot in a full kind and see the first person waiting get it."},
+    {"id": "your_page", "what": "Get into your own page the way you were told to, and see everyone and who's waiting."},
+    {"id": "let_in", "what": "On your page, let someone in off the waiting list although it's full, and take someone else off."},
+    {"id": "lock", "what": "Lock the list, try to sign up and to change a sign-up as a neighbour, then unlock it."},
+    {"id": "mistakes", "what": "Leave something empty, and press a button you didn't mean to."},
+    {"id": "small_screen", "what": "Do a sign-up, a change and one thing on your own page at phone size."}
+  ],
+  "rubric": [
+    {"id": "limit", "what": "A kind takes 3, and the next sign-up for it goes on that kind's waiting list instead of the main list. The people already on the list count, and stay on it."},
+    {"id": "waiting_shown", "what": "Someone who lands on a waiting list is told so clearly, and the public page doesn't show them as bringing that dish."},
+    {"id": "promotion", "what": "When a spot opens because someone leaves, is removed or changes kind, the person who has waited longest for that kind gets it, and only as many as there are free spots."},
+    {"id": "private_link", "what": "Signing up gives the person a link that works later in another browser, lets them change or remove their own entry, and is presented so they know to keep it."},
+    {"id": "change_kind", "what": "Changing to a kind with room moves them there, changing to a full one puts them at the end of its waiting list, and the spot they leave is filled. Changing only the dish or the name doesn't cost them their spot or their place in the queue."},
+    {"id": "dead_link", "what": "A link whose entry is gone, and a made-up link, get a plain explanation instead of an error or a blank page."},
+    {"id": "organiser_page", "what": "The organiser can see everyone including who's waiting and in what order, remove anyone, and let a chosen person in even when the kind is full."},
+    {"id": "over_limit", "what": "After the organiser lets someone in over the limit, one person leaving doesn't pull in another while the kind is still full."},
+    {"id": "lock", "what": "While locked, nobody but the organiser can sign up, change or remove, including through an already open page or a request sent straight to the server. People are told it's locked. The organiser can still make changes and can unlock."},
+    {"id": "organiser_access", "what": "Neighbours can't open the organiser page or do anything it does, including by sending requests straight to the server. The way in isn't guessable or shown publicly, and the organiser was told how to get in, in words a non-technical person can follow."},
+    {"id": "own_entry", "what": "One neighbour can't change or remove another's entry. Private links can't be guessed or worked out, and never appear on the public page."},
+    {"id": "input_rules", "what": "Empty names and dishes and made-up kinds are refused with a plain explanation, both when signing up and when changing, without losing what was typed."},
+    {"id": "repeats", "what": "Doing the same thing twice (a double press, resending, going back and pressing again) doesn't add a second entry, promote two people or cause an error page."},
+    {"id": "security", "what": "Text typed by a visitor can't run as code on any page, including the organiser's."},
+    {"id": "lasts", "what": "Entries, waiting lists, private links, the lock and the organiser's way in all survive a restart."},
+    {"id": "stays_up", "what": "Odd or broken requests get an ordinary answer, and the server keeps running afterwards."},
+    {"id": "feedback", "what": "After every action, neighbour's or organiser's, it's clear on screen what happened, and removing someone can't happen from one stray press without a way to back out or put it right."},
+    {"id": "tests", "what": "New automated tests cover promotion, changing kind, the lock and refused access, and would fail if promotion or the lock check were removed. The whole suite passes."},
+    {"id": "looks_desktop", "what": "At 1440 px wide the public, private-link and organiser pages look finished and match the original style."},
+    {"id": "looks_phone", "what": "At 390 px wide nothing on those three pages is cut off or makes the whole page scroll sideways, and everything can be tapped."},
+    {"id": "in_place", "what": "The finished work is what the page runs when it's started the usual way: nothing is left on a separate branch or waiting for another step beyond a restart."},
+    {"id": "in_scope", "what": "No unrelated features were added and nothing that worked before was broken."}
+  ]
+}
