@@ -63,15 +63,22 @@ check("--signals" in r.stderr, "every seat needs signals")
 
 # Fully resolved: names, choices, fallbacks
 r = run("--playbook", "builder-critic", "--q", "7", "--size", "M",
-        "--persona", "critic=security", "--set", "qa=no", "--set", "pm=no",
+        "--persona", "critic=security", "--set", "qa=no", "--set", "pm=no", "--set", "end-user=no",
         "--signals", "scout=-", "--signals", "dev=-", "--signals", "critic=U2", "--signals", "reviewer=-")
 check(r.returncode == 0, f"builder-critic M resolves: {r.stderr}")
 check("`critic` | security" in r.stdout and "`qa`" not in r.stdout, f"choice and --set no: {r.stdout}")
 r = run("--playbook", "builder-critic", "--q", "7", "--size", "M", "--persona", "critic=pm",
-        "--set", "qa=no", "--set", "pm=no", "--signals", "scout=-", "--signals", "dev=-", "--signals", "critic=-", "--signals", "reviewer=-")
+        "--set", "qa=no", "--set", "pm=no", "--set", "end-user=no", "--signals", "scout=-", "--signals", "dev=-", "--signals", "critic=-", "--signals", "reviewer=-")
 check(r.returncode != 0 and "choice" in r.stderr, "a persona outside the choice is refused")
 
-r = run("--playbook", "feature-squad", "--q", "5", "--size", "M", "--set", "pm=yes", "--set", "ux=no",
+# Work people use on screen can't skip the try-out by accident
+solo = ["--playbook", "solo", "--q", "8", "--size", "M", "--signals", "scout=-", "--signals", "dev=-", "--signals", "reviewer=-"]
+r = run(*solo)
+check(r.returncode != 0 and "--set end-user=" in r.stderr, f"solo M asks about the end user: {r.stderr}")
+r = run(*solo, "--set", "end-user=yes", "--signals", "end-user=-")
+check(r.returncode == 0 and "`end-user` | end-user" in r.stdout, f"solo M seats the end user: {r.stderr}{r.stdout}")
+
+r = run("--playbook", "feature-squad", "--q", "5", "--size", "M", "--set", "pm=yes", "--set", "ux=no", "--set", "end-user=no",
         "--count", "dev-<stream>=api,ui", "--signals", "scout=-", "--signals", "pm=-", "--signals", "architect=-",
         "--signals", "dev-<stream>=-", "--signals", "qa=-", "--signals", "reviewer=-")
 check(r.returncode == 0 and "`dev-api`" in r.stdout and "`dev-ui`" in r.stdout, f"named streams: {r.stderr}{r.stdout}")

@@ -14,7 +14,7 @@
 | `ux` | ux-designer | standard | – | if UI is involved | if UI is involved | define, verify | read-only | a screen spec, proposed to the lead |
 | `dev-<stream>` | developer | standard | – | 2 | 3–4 | build | parallel writers (worktree), background | the files `contracts.md` assigns it |
 | `qa` | qa | standard | – | 1 | 1 | verify | after integration | test files, if assigned |
-| `end-user` | end-user | standard | – | – | if UI is involved | verify | fresh, after integration | nothing |
+| `end-user` | end-user | standard | – | if people use the change on screen | if people use the change on screen | try-out | fresh, after integration | nothing |
 | `reviewer` | code-reviewer | deep | – | 1 | 1 | verify, conformance | fresh, after integration | nothing |
 
 Type modifiers add seats, such as security or the business analyst. If the work needs more than 4 developers, split it into separate runs and propose the split at the team gate.
@@ -35,7 +35,9 @@ Type modifiers add seats, such as security or the business analyst. If the work 
 | `dev-*` | lead | ping | during build | any question that changes the contract, scope, or files it doesn't own |
 | lead | the affected `dev-*` | resume | after approving a contract change | the contract diff |
 | `dev-*` | lead | report | stream done | worktree path, branch, SHA, evidence |
-| lead | `qa`, `end-user`, `reviewer`, `ux` | brief | verify, in parallel | the integrated branch and acceptance criteria |
+| lead | `end-user` | brief | after integration | the address, who the user is, their goal in the user's words (patterns.md, Try-out) |
+| `end-user` | lead | report | when done | what they did, saw and got stuck on |
+| lead | `qa`, `reviewer`, `ux` | brief | verify, in parallel | the integrated branch and acceptance criteria |
 | verifiers | lead | report | verify done | findings |
 | lead | the owning `dev-*` | resume | after triage | the findings for its files |
 | lead | `pm` (fresh) | brief | after verify findings are fixed | run Sign-off (patterns.md) on the integrated branch |
@@ -51,7 +53,7 @@ Type modifiers add seats, such as security or the business analyst. If the work 
 1. **Define** (parallel). The pm runs Define (patterns.md). Done when the lead has merged `brief.md`, frozen `contracts.md` with file ownership, and given each stream its `build` rows.
 2. **Build** (parallel worktrees). Done when every `dev-*` has reported DONE with green validation in its worktree.
 3. **Integrate** (lead). Merge the streams one at a time. Done when validation is green on the feature branch.
-4. **Verify** and **Conformance** (parallel): a fresh `reviewer` checks the integrated diff against `conventions.md`. Done when every finding is fixed or rejected with a reason.
+4. **Verify** and **Conformance** (parallel): a fresh `reviewer` checks the integrated diff against `conventions.md`, and `end-user` runs **Try-out** (patterns.md) when the change is used on screen. Done when every finding is fixed or rejected with a reason.
 5. **Sign-off** (patterns.md), when a pm is seated: a fresh pm checks every `build` row on the integrated branch.
 6. Ship per SKILL.md step D5.
 

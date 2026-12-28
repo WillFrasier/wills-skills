@@ -13,7 +13,7 @@
 | `dev` | developer | standard | – | 1 | 1 | build | writes | the task's files |
 | `critic` | security / ux-designer / architect / release-engineer / data-scientist | deep | – | 0–1 | 0–1 | review | read-only | nothing |
 | `reviewer` | code-reviewer | deep | – | 1 | 1 | verify, conformance | fresh, after `dev` reports DONE | nothing |
-| `end-user` | end-user | standard | – | – | if UI is involved | verify | fresh, after integration | nothing |
+| `end-user` | end-user | standard | – | if people use the change on screen | if people use the change on screen | try-out | fresh, after `dev` reports DONE | nothing |
 
 The `pm` seat is the point of this playbook: never drop it, and never write its expectations yourself, unless the run's arm file turns the pm off (personas index, Enabled and fallback). This playbook runs at size M or L, never S: an underspecified ask has product choices to make. The critic is picked as in Builder + critic, for the task's one dominant risk. Size never adds a second builder. If the plan from Define splits into parallel workstreams, chain to Feature squad for the build.
 
@@ -31,7 +31,9 @@ The `pm` seat is the point of this playbook: never drop it, and never write its 
 | lead | `dev` | brief | after define | the task, the plan, and every `build` row in `Acceptance:` |
 | lead | `critic` | brief / resume | before the build (design), after DONE (diff) | the plan, then the diff range |
 | `dev` | lead | report / ping | when done, or for questions | diff summary, evidence, questions |
-| lead | `reviewer`, `end-user` | brief | after `dev` reports DONE | the diff and acceptance |
+| lead | `reviewer` | brief | after `dev` reports DONE | the diff and acceptance |
+| lead | `end-user` | brief | after `dev` reports DONE | the address, who the user is, their goal in the user's words (patterns.md, Try-out) |
+| `end-user` | lead | report | when done | what they did, saw and got stuck on |
 | lead | `pm` (fresh) | brief | after verify findings are fixed | run Sign-off (patterns.md) on the branch the user will review |
 | `pm` | lead | report | sign-off done | `signed off: <met>/<n>`, unmet rows |
 | lead | `dev` | resume | on findings or unmet rows | accepted findings, unmet rows |
@@ -43,7 +45,7 @@ The `pm` seat is the point of this playbook: never drop it, and never write its 
 0. **Conventions** (patterns.md): `scout` writes `conventions.md`. Done when it exists; every later brief carries its path.
 1. **Define** (patterns.md): before Define, the brief has no acceptance criteria of yours. The pm writes the asks and expectations, and the lead merges the plan, asks the `ask` rows, and re-sizes.
 2. **Build**: `dev` builds to every `build` row and self-validates. Any critic reviews the design first and the diff after.
-3. **Verify** and **Conformance** (patterns.md): a fresh `reviewer` checks the diff against `conventions.md` (and `end-user` at L, if UI is involved). Findings go to `dev`.
+3. **Verify** and **Conformance** (patterns.md): a fresh `reviewer` checks the diff against `conventions.md` and `end-user` runs **Try-out** (patterns.md) when the change is used on screen. Findings go to `dev` as one list.
 4. **Sign-off** (patterns.md): a fresh pm checks every `build` row on the branch the user will review.
 5. Ship per SKILL.md step D5. A follow-up from the user about this result adds an `A` row to the same file and runs Build, Verify and Sign-off again.
 

@@ -14,6 +14,7 @@
 | `critic-2` | security / ux-designer / architect / release-engineer / data-scientist | deep | – | – | 0–1 | review | read-only | nothing |
 | `reviewer` | code-reviewer | deep | 1 | 1 | 1 | verify, conformance | fresh, after the critic passes the work | nothing |
 | `qa` | qa | standard | – | if behaviour changes | 1 | verify | after integration | test files, if assigned |
+| `end-user` | end-user | standard | – | if people use the change on screen | if people use the change on screen | try-out | fresh, after the critic passes the work | nothing |
 | `pm` | pm | standard | – | if the ask is a user's request with product choices | 1 | sign-off | fresh, sign-off only | `expectations/task-<n>.md` |
 
 **Picking the critic**: the persona that matches the risk: security; ux-designer; architect for performance or data integrity; release-engineer for a migration, a deploy or a production config change (index question 0); data-scientist for an eval. `critic-2` takes a second risk dimension.
@@ -35,6 +36,8 @@
 | `critic` | lead | report | after the diff review | findings ranked by severity, then pass or fail |
 | lead | `dev` | resume | on fail | accepted findings, with the lead's ruling on any the lead disputes |
 | lead | `reviewer`, `qa` | brief | after the critic passes the work | the diff and acceptance criteria |
+| lead | `end-user` | brief | after the critic passes the work | the address, who the user is, their goal in the user's words (patterns.md, Try-out) |
+| `end-user` | lead | report | when done | what they did, saw and got stuck on |
 | lead | `pm` (fresh) | brief | after verify | run Sign-off (patterns.md) on the branch the user will review; the lead writes the `A` rows from the user's words |
 
 **Visibility**: `critic` reads the plan, `contracts.md`, and the diff. `dev` reads the brief, `contracts.md`, and only the findings the lead relays.
@@ -47,7 +50,7 @@
 1. Design review (M/L): the critic reviews the plan, and the lead freezes the contract.
 2. Build: `dev` builds and self-validates.
 3. Critique loop: the critic reviews and `dev` fixes, until the critic passes it or the round limit is hit.
-4. Verify and **Conformance** (patterns.md): a fresh `reviewer` checks the diff against `conventions.md`, in parallel with `qa`. Their findings go to `dev` by resume.
+4. Verify and **Conformance** (patterns.md): a fresh `reviewer` checks the diff against `conventions.md`, in parallel with `qa`, and `end-user` runs **Try-out** (patterns.md) when the change is used on screen. Their findings go to `dev` as one list, by resume.
 5. Sign-off (patterns.md), when a pm is seated.
 6. Ship per SKILL.md step D5.
 

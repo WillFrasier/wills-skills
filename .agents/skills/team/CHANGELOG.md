@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.5.0
+
+Someone uses the change before the user does.
+- **New Try-out phase** in `patterns.md`: a fresh end user does the whole goal in the browser as each kind of user, then the ordinary mistakes these screens invite. It gets the user's goal and never a list of checks.
+- **Seated from size M** in solo, scoped build, builder + critic and feature squad whenever people use the change on screen. Before, the end user joined only at size L, so medium UI work was read by reviewers and used by nobody.
+- **Fewer reviews**: the `ui` modifier adds a UX designer only when the flow is still to be designed, findings go back as one list, and Solo's recheck covers only what the fixes touched.
+
 ## 2.4.0
 
 Seat allocation lives in the playbooks again, enforced by a script and a hook, and every team learns the repo's conventions before it builds.

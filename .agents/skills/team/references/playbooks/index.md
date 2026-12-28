@@ -20,7 +20,7 @@ Answer the questions in order and take the first match. Then read the chosen pla
 
 A run may chain playbooks, for example Investigation to find the cause and then Builder + critic to fix it. Name the chain at the team gate, with the number of the question that matched.
 
-Playbooks share reusable phases in [`patterns.md`](patterns.md): **Conventions** (learn how this repo already does this kind of work, scoped to the change) and **Conformance** (a fresh seat checks the result against those conventions before hand-off), which every playbook runs; **Define** (scope an underspecified ask into checkable asks and expectations) and **Sign-off** (a fresh PM confirms each one is done where the user will look), which some run. Read patterns.md once a playbook is chosen.
+Playbooks share reusable phases in [`patterns.md`](patterns.md): **Conventions** (learn how this repo already does this kind of work, scoped to the change) and **Conformance** (a fresh seat checks the result against those conventions before hand-off), which every playbook runs; **Try-out** (someone uses the finished change the way its real user would), when people use the change on screen; **Define** (scope an underspecified ask into checkable asks and expectations) and **Sign-off** (a fresh PM confirms each one is done where the user will look), which some run. Read patterns.md once a playbook is chosen.
 
 ## Enabled playbooks
 
@@ -46,7 +46,7 @@ Apply these on top of any playbook. Each one adds seats and their links, as defi
 
 | Type | Adds |
 |---|---|
-| `ui` | UX designer, as critic or in the define phase. Visual designer when polish matters. End user at size L. |
+| `ui` | End user at size M and L, for Try-out (patterns.md): the playbook's own row seats it. UX designer, as critic or in the define phase, only when the layout or flow is still to be designed; a user who already described the flow has designed it. Visual designer when polish matters. |
 | `copy` | copywriter |
 | `security` | Security critic. At size S, the developer carries the security lens, and anything risky moves the work up to Builder + critic. |
 | `backend` / `data` | Architect when a schema or public API changes. Release engineer for a migration: it dry-runs on a non-production database and writes the rollback, and anything against production hits proactive's stop. |

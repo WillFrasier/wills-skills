@@ -45,6 +45,23 @@ What counts as a rule or a sibling depends on the work:
 
 **Done when** every line is kept, or each break is fixed, justified under Decisions by the builder, or reported.
 
+## Try-out
+
+**Purpose**: Before the user sees the result, someone uses it the way its real user would, so the user isn't the first person to try it. Reading the code or running a script of the expected clicks doesn't count: both follow the path the builder had in mind.
+
+**Who**: the seat whose Phase is `try-out`, **spawned fresh**, in the browser. It never reads the code, the diff or another seat's findings.
+
+**The lead first** starts the product from the branch being handed off, on a copy of the data, and gives the seat the address, who the user is, and the goal in the user's own words. For a product with more than one kind of user, it names each one. The lead never lists what to check, since that would point the seat back at the expected path. Only one seat uses the browser at a time.
+
+**The seat**:
+1. Does the whole goal once, start to finish, as each kind of user, on a computer and at phone size, and says after every action whether it was clear that it worked.
+2. Looks at the screens it just used and writes down at least six ordinary things a hurried, distracted or mistaken person would do with these screens in particular. Then it does each one, and looks at what the product now shows everywhere the result appears.
+3. Reports each thing it did, what it expected and what it saw. Anything that lost work, gave a wrong result, left it unsure or left it stuck is a finding.
+
+**Then the lead** sends the findings to the owning builder, merged with the reviewer's into one list. After the fixes, the same seat repeats only what failed.
+
+**Done when** nothing it tried still fails, or what does is reported under "Needs your eyes". The report's Verified section says in one plain line what was tried and on which screen sizes.
+
 ## Define
 
 **Purpose**: Turn an underspecified ask into a plan the team can check itself, before anyone builds.
