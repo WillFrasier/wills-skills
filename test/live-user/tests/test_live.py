@@ -46,7 +46,7 @@ class LiveTest(unittest.TestCase):
 
     def test_saved_work_can_be_judged_again(self):
         self.go("kim", "S")
-        name = max(os.listdir(live.RUNS))
+        name = max(n for n in os.listdir(live.RUNS) if n.endswith("kim-S"))
         r = live.rejudge(name, 1.0)
         self.assertEqual((live.measure(r)["passed"], len(r["earlier_judges"])), (1, 1))
         self.assertEqual(r["facts"]["tests_after"]["tests"], 3)
@@ -59,7 +59,7 @@ class LiveTest(unittest.TestCase):
         self.addCleanup(setattr, live.harness, "clean_env", clean)
         r = self.go("walt", "S")
         self.assertEqual((r["outcome"], len(r["judge"]["items"])), ("user_error", 9))
-        log = max(f"{live.RUNS}/{n}" for n in os.listdir(live.RUNS))
+        log = max(f"{live.RUNS}/{n}" for n in os.listdir(live.RUNS) if n.endswith("walt-S"))
         self.assertIn("Mains: 4 left", open(f"{log}/change.diff").read())
         self.assertTrue(os.path.exists(f"{log}/shots/user1-1.png"))
 
