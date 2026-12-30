@@ -29,6 +29,8 @@ open runs/report.html
 
 Messages sent, messages spent on chasing and for what, how many things were broken at the first try, poor questions (obvious or jargon), effort, stars, judge score, false claims, and the assistant's time and cost. Simulating the user and judging are costed separately.
 
+Results so far, and known faults: [`results.md`](results.md).
+
 ## Limits
 
 - The person is a model, so treat differences between two single runs as noise. Repeat with `--n`.
