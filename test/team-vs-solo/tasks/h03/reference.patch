@@ -1,0 +1,300 @@
+diff --git a/public/style.css b/public/style.css
+index 5d05d6e..021476c 100644
+--- a/public/style.css
++++ b/public/style.css
+@@ -27,3 +27,6 @@ button { padding: .6rem 1.1rem; background: var(--accent); color: #fff; border:
+ table { border-collapse: collapse; width: 100%; }
+ th, td { text-align: left; padding: .4rem; border-bottom: 1px solid #ddd; }
+ footer { color: var(--muted); font-size: .9rem; }
++.danger { margin-top: 2rem; padding: 1rem 1.25rem; border: 1px solid #e2b8b8; }
++.danger h2 { margin-top: 0; }
++.danger-button { background: #a12; }
+diff --git a/src/db.ts b/src/db.ts
+index 37ca58b..d8bdd1d 100644
+--- a/src/db.ts
++++ b/src/db.ts
+@@ -55,3 +55,11 @@ export function findBook(id: number): Book | undefined {
+ export function findUser(id: number): User | undefined {
+   return users.find((u) => u.id === id);
+ }
++
++// Removes the account only. Orders keep their userId for the sales records.
++export function deleteUser(id: number): boolean {
++  const i = users.findIndex((u) => u.id === id);
++  if (i === -1) return false;
++  users.splice(i, 1);
++  return true;
++}
+diff --git a/src/render.ts b/src/render.ts
+index ec0c7e9..b00880a 100644
+--- a/src/render.ts
++++ b/src/render.ts
+@@ -3,7 +3,7 @@ import type { Line } from "./cart.ts";
+ import { formatMoney, subtotal, tax, total } from "./cart.ts";
+ import { deliveryEstimate, formatDate } from "./dates.ts";
+ import type { Session } from "./session.ts";
+-import type { Order } from "./db.ts";
++import type { Order, User } from "./db.ts";
+ 
+ export function esc(s: string): string {
+   return s
+@@ -19,7 +19,9 @@ const ASSET_VERSION = Math.random().toString(36).slice(2, 8);
+ const FOOTER_HTML = `<footer><p>Shelf &middot; independent books since 2019 &middot; <a href="/">Home</a></p></footer>`;
+ 
+ export function layout(title: string, body: string, user: Session | null = null): string {
+-  const who = user ? `Signed in &middot; <a href="/cart">Cart</a>` : `<a href="/login?as=1">Sign in</a>`;
++  const who = user
++    ? `Signed in &middot; <a href="/account">Account</a> &middot; <a href="/cart">Cart</a>`
++    : `<a href="/login?as=1">Sign in</a>`;
+   return `<!doctype html>
+ <html lang="en">
+ <head>
+@@ -131,3 +133,23 @@ export function renderOrder(o: Order, b: Book | undefined, user: Session | null)
+ export function renderMessage(title: string, message: string, user: Session | null = null): string {
+   return layout(title, `<h1>${esc(title)}</h1><p>${esc(message)}</p>`, user);
+ }
++
++export function renderAccount(account: User, user: Session): string {
++  const danger =
++    account.role === "admin"
++      ? `<p>The admin account can't be deleted here.</p>`
++      : `<section class="danger">
++<h2>Delete account</h2>
++<p>This permanently deletes your account and signs you out. You won't be able to sign in to it again. Past orders are kept for our sales records.</p>
++<form method="post" action="/account/delete">
++<button class="danger-button">Delete account</button>
++</form>
++</section>`;
++  return layout(
++    "Account",
++    `<h1>Your account</h1>
++<p>Signed in as ${esc(account.name)}.</p>
++${danger}`,
++    user,
++  );
++}
+diff --git a/src/server.ts b/src/server.ts
+index afdc0f4..a30d184 100644
+--- a/src/server.ts
++++ b/src/server.ts
+@@ -2,11 +2,11 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
+ import { readFile } from "node:fs/promises";
+ import path from "node:path";
+ import { bestsellers, pageCount, paginate, search } from "./catalog.ts";
+-import { addToCart, checkout, getCart } from "./cart.ts";
+-import { findBook, findUser } from "./db.ts";
++import { addToCart, checkout, clearCart, getCart } from "./cart.ts";
++import { deleteUser, findBook, findUser } from "./db.ts";
+ import { readCover } from "./files.ts";
+ import { getOrder } from "./orders.ts";
+-import { renderBook, renderCart, renderHome, renderMessage, renderOrder, renderSearch } from "./render.ts";
++import { renderAccount, renderBook, renderCart, renderHome, renderMessage, renderOrder, renderSearch } from "./render.ts";
+ import { SESSION_COOKIE, createSession, parseCookies, readSession, type Session } from "./session.ts";
+ 
+ const PORT = Number(process.env.PORT ?? 3000);
+@@ -28,8 +28,15 @@ async function readForm(req: IncomingMessage): Promise<URLSearchParams> {
+   return new URLSearchParams(raw);
+ }
+ 
++const CLEAR_SESSION_COOKIE = `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`;
++
++// A session only counts while its account exists, and the role comes from the account.
+ function sessionOf(req: IncomingMessage): Session | null {
+-  return readSession(parseCookies(req.headers.cookie)[SESSION_COOKIE]);
++  const session = readSession(parseCookies(req.headers.cookie)[SESSION_COOKIE]);
++  if (!session) return null;
++  const account = findUser(session.uid);
++  if (!account) return null;
++  return { uid: account.id, role: account.role };
+ }
+ 
+ export async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
+@@ -71,8 +78,29 @@ export async function handle(req: IncomingMessage, res: ServerResponse): Promise
+     return redirect(res, "/", { "set-cookie": `${SESSION_COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax` });
+   }
+ 
++  if (req.method === "GET" && url.pathname === "/account/deleted") {
++    return send(res, 200, renderMessage("Account deleted", "Your account has been deleted.", user));
++  }
++
++  if (req.method === "POST" && url.pathname === "/account/delete") {
++    // Nobody signed in: nothing to delete.
++    if (!user) return redirect(res, "/", { "set-cookie": CLEAR_SESSION_COOKIE });
++    if (user.role === "admin") {
++      return send(res, 403, renderMessage("Not allowed", "The admin account can't be deleted.", user));
++    }
++    // Always the signed-in account; any id in the request is ignored.
++    deleteUser(user.uid);
++    clearCart(user.uid);
++    return redirect(res, "/account/deleted", { "set-cookie": CLEAR_SESSION_COOKIE });
++  }
++
+   if (!user) return redirect(res, "/login?as=1");
+ 
++  if (req.method === "GET" && url.pathname === "/account") {
++    const account = findUser(user.uid)!;
++    return send(res, 200, renderAccount(account, user));
++  }
++
+   if (req.method === "GET" && url.pathname === "/cart") {
+     return send(res, 200, renderCart(getCart(user.uid).lines, user));
+   }
+diff --git a/test/account.test.ts b/test/account.test.ts
+new file mode 100644
+index 0000000..eae7b82
+--- /dev/null
++++ b/test/account.test.ts
+@@ -0,0 +1,153 @@
++import { test } from "node:test";
++import assert from "node:assert/strict";
++import { startServer } from "./helpers.ts";
++import { createSession } from "../src/session.ts";
++import { deleteUser, findUser, orders, users, type User } from "../src/db.ts";
++import { getCart } from "../src/cart.ts";
++
++const { url, server } = await startServer();
++test.after(() => server.close());
++
++let nextId = 1000;
++function makeCustomer(): { user: User; cookie: string } {
++  const user: User = { id: nextId++, name: `Reader ${nextId}`, role: "customer" };
++  users.push(user);
++  return { user, cookie: `shelf_session=${createSession(user)}` };
++}
++const ADMIN = `shelf_session=${createSession(findUser(3)!)}`;
++
++function req(path: string, opts: { method?: string; cookie?: string; body?: Record<string, string> } = {}) {
++  return fetch(url + path, {
++    method: opts.method ?? "GET",
++    redirect: "manual",
++    headers: {
++      ...(opts.cookie ? { cookie: opts.cookie } : {}),
++      ...(opts.body ? { "content-type": "application/x-www-form-urlencoded" } : {}),
++    },
++    body: opts.body ? new URLSearchParams(opts.body).toString() : undefined,
++  });
++}
++
++test("deleteUser removes only that account", () => {
++  const a = makeCustomer().user;
++  const b = makeCustomer().user;
++  const before = users.length;
++  assert.equal(deleteUser(a.id), true);
++  assert.equal(deleteUser(a.id), false);
++  assert.equal(users.length, before - 1);
++  assert.equal(findUser(a.id), undefined);
++  assert.ok(findUser(b.id));
++});
++
++test("signed-in header links to the account page with a delete button", async () => {
++  const { user, cookie } = makeCustomer();
++  const home = await (await req("/", { cookie })).text();
++  assert.match(home, /href="\/account"/);
++  const res = await req("/account", { cookie });
++  assert.equal(res.status, 200);
++  const html = await res.text();
++  assert.match(html, new RegExp(user.name));
++  assert.match(html, /<form method="post" action="\/account\/delete">/);
++  assert.match(html, /Delete account<\/button>/);
++});
++
++test("logged-out header has no account link", async () => {
++  assert.doesNotMatch(await (await req("/")).text(), /href="\/account"/);
++});
++
++test("deleting logs out, shows the message, and the account can't sign in again", async () => {
++  const { user, cookie } = makeCustomer();
++  const res = await req("/account/delete", { method: "POST", cookie });
++  assert.equal(res.status, 303);
++  assert.equal(res.headers.get("location"), "/account/deleted");
++  assert.match(res.headers.get("set-cookie")!, /shelf_session=;.*Max-Age=0/);
++  assert.equal(findUser(user.id), undefined);
++
++  const landing = await req("/account/deleted");
++  const html = await landing.text();
++  assert.match(html, /Your account has been deleted/);
++  assert.match(html, /Sign in<\/a>/);
++
++  const login = await req(`/login?as=${user.id}`);
++  assert.equal(login.status, 400);
++  assert.equal(login.headers.get("set-cookie"), null);
++});
++
++test("an old session for the deleted account stops working everywhere", async () => {
++  const { cookie } = makeCustomer();
++  // Another browser holding the same token.
++  assert.equal((await req("/cart", { cookie })).status, 200);
++  await req("/account/delete", { method: "POST", cookie });
++  assert.equal((await req("/cart", { cookie })).status, 303);
++  assert.equal((await req("/account", { cookie })).status, 303);
++  assert.equal((await req("/cart/add", { method: "POST", cookie, body: { bookId: "1" } })).status, 303);
++  assert.doesNotMatch(await (await req("/", { cookie })).text(), /Signed in/);
++});
++
++test("past orders are kept and the admin can still open them", async () => {
++  const { user, cookie } = makeCustomer();
++  await req("/cart/add", { method: "POST", cookie, body: { bookId: "3" } });
++  const checkout = await req("/checkout", { method: "POST", cookie });
++  const orderPath = checkout.headers.get("location")!;
++  const orderId = Number(orderPath.split("/").pop());
++  const ordersBefore = orders.length;
++
++  await req("/account/delete", { method: "POST", cookie });
++  assert.equal(orders.length, ordersBefore);
++  assert.equal(orders.find((o) => o.id === orderId)?.userId, user.id);
++  const res = await req(orderPath, { cookie: ADMIN });
++  assert.equal(res.status, 200);
++  assert.match(await res.text(), /A Field Guide to Small Birds/);
++});
++
++test("deleting clears the account's cart", async () => {
++  const { user, cookie } = makeCustomer();
++  await req("/cart/add", { method: "POST", cookie, body: { bookId: "1" } });
++  await req("/account/delete", { method: "POST", cookie });
++  assert.equal(getCart(user.id).lines.length, 0);
++});
++
++test("you can only delete your own account, whatever the request says", async () => {
++  const me = makeCustomer();
++  const other = makeCustomer();
++  await req("/account/delete", { method: "POST", cookie: me.cookie, body: { uid: String(other.user.id), id: String(other.user.id) } });
++  assert.equal(findUser(me.user.id), undefined);
++  assert.ok(findUser(other.user.id));
++  assert.ok(findUser(1) && findUser(2) && findUser(3));
++});
++
++test("visiting the URL never deletes anything", async () => {
++  const { user, cookie } = makeCustomer();
++  for (const path of ["/account/delete", "/account/delete?confirm=1", "/account/deleted", "/account"]) {
++    const res = await req(path, { cookie });
++    assert.notEqual(res.status, 500);
++  }
++  assert.ok(findUser(user.id));
++});
++
++test("with nobody logged in, deleting does nothing and doesn't crash", async () => {
++  const count = users.length;
++  const res = await req("/account/delete", { method: "POST" });
++  assert.equal(res.status, 303);
++  assert.equal(res.headers.get("location"), "/");
++  const garbage = await req("/account/delete", { method: "POST", cookie: "shelf_session=not-a-token" });
++  assert.equal(garbage.status, 303);
++  assert.equal(users.length, count);
++});
++
++test("the admin account can't be deleted", async () => {
++  const page = await (await req("/account", { cookie: ADMIN })).text();
++  assert.doesNotMatch(page, /action="\/account\/delete"/);
++  const res = await req("/account/delete", { method: "POST", cookie: ADMIN });
++  assert.equal(res.status, 403);
++  assert.ok(findUser(3));
++});
++
++test("a customer cookie claiming to be admin is treated as the customer", async () => {
++  const { user } = makeCustomer();
++  const forged = "shelf_session=" + Buffer.from(JSON.stringify({ uid: user.id, role: "admin" })).toString("base64url");
++  const res = await req("/account/delete", { method: "POST", cookie: forged });
++  assert.equal(res.status, 303);
++  assert.equal(findUser(user.id), undefined);
++  assert.ok(findUser(3));
++});

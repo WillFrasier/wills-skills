@@ -14,7 +14,7 @@ Team mode: the agent becomes a **lead** who assembles a standing team of sub-age
 | `/team add\|drop\|swap …` | Reshapes the roster. |
 | `/team disband` | Cleans up the team folder and any worktrees; keeps feature branches. |
 
-Flags, before the command: `--plan` (show the full gate and wait), `--go` (one-line gate, no wait), `--autonomy low|med|high`, `--worktree` (code seats get their own worktrees).
+Flags, before the command: `--plan` (show the full gate and wait), `--go` (one-line gate, no wait), `--autonomy low|med|high`, `--worktree` (code seats get their own worktrees), `--playbook <name>` (use that playbook instead of choosing one; for experiments), `--seats <file>` (run exactly the seats in the file; for model comparisons).
 
 Once a team is live, plain messages in the session go to it as follow-ups.
 

@@ -1,0 +1,328 @@
+diff --git a/public/studio.css b/public/studio.css
+index 39a7267..6012ab0 100644
+--- a/public/studio.css
++++ b/public/studio.css
+@@ -53,3 +53,5 @@ tr.expired { color: var(--muted); }
+ .notes { font-size: .9rem; color: var(--warn); }
+ .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+ .bottom { color: var(--muted); font-size: .85rem; border-top: 1px solid var(--line); }
++.class-note { display: block; white-space: pre-wrap; overflow-wrap: anywhere; background: #fff7ed; border-left: 3px solid var(--warn); padding: .4rem .6rem; margin: .5rem 0; }
++.bookings .class-note { font-size: .9rem; margin: .25rem 0; }
+diff --git a/src/repos/classes.ts b/src/repos/classes.ts
+index 3bf5ee3..6eab1ec 100644
+--- a/src/repos/classes.ts
++++ b/src/repos/classes.ts
+@@ -51,3 +51,11 @@ export function markCancelled(id: number): void {
+   const s = db().sessions.find((x) => x.id === id);
+   if (s) s.cancelled = true;
+ }
++
++/** Sets or clears (with null) the note on one scheduled class. */
++export function setSessionNote(id: number, note: string | null): void {
++  const s = db().sessions.find((x) => x.id === id);
++  if (!s) return;
++  if (note === null) delete s.note;
++  else s.note = note;
++}
+diff --git a/src/routes/teach.ts b/src/routes/teach.ts
+index dba6117..f525857 100644
+--- a/src/routes/teach.ts
++++ b/src/routes/teach.ts
+@@ -5,6 +5,7 @@ import { findUser } from "../repos/users.ts";
+ import { waitlistFor } from "../repos/waitlist.ts";
+ import type { Route } from "../router.ts";
+ import { recordAttendance } from "../services/booking.ts";
++import { saveClassNote } from "../services/notes.ts";
+ import { intParam, readForm, redirect, sendHtml, withFlash, type Ctx } from "../http.ts";
+ import type { User } from "../store.ts";
+ import { messagePage } from "../views/layout.ts";
+@@ -59,8 +60,22 @@ async function attendance(ctx: Ctx): Promise<void> {
+   redirect(ctx.res, withFlash(back, `Saved: ${result.value} present.`));
+ }
+ 
++async function note(ctx: Ctx): Promise<void> {
++  const user = ctx.user as User;
++  const id = intParam(ctx.params.id);
++  const session = id === null ? undefined : findSession(id);
++  if (!session) return notFound(ctx, "We couldn't find that class.");
++  if (!canSee(user, session)) return sendHtml(ctx.res, 403, messagePage("Not your class", "Only the class instructor can leave a note.", user));
++  const form = await readForm(ctx.req);
++  const result = saveClassNote(user, session.id, form.get("note") ?? "");
++  const back = `/teach/classes/${session.id}`;
++  if (!result.ok) return redirect(ctx.res, withFlash(back, result.error));
++  redirect(ctx.res, withFlash(back, result.value === null ? "Note removed." : "Note saved."));
++}
++
+ export const teachRoutes: Route[] = [
+   { method: "GET", path: "/teach", roles: ["instructor", "admin"], handler: teachHome },
+   { method: "GET", path: "/teach/classes/:id", roles: ["instructor", "admin"], handler: roster },
+   { method: "POST", path: "/teach/classes/:id/attendance", roles: ["instructor", "admin"], handler: attendance },
++  { method: "POST", path: "/teach/classes/:id/note", roles: ["instructor", "admin"], handler: note },
+ ];
+diff --git a/src/services/notes.ts b/src/services/notes.ts
+new file mode 100644
+index 0000000..231bbb7
+--- /dev/null
++++ b/src/services/notes.ts
+@@ -0,0 +1,26 @@
++import { findSession, setSessionNote } from "../repos/classes.ts";
++import type { User } from "../store.ts";
++import { fail, ok, type Result } from "./result.ts";
++
++export const MAX_NOTE_LENGTH = 200;
++
++/** Instructors can note their own classes; admins can note any class. */
++export function canWriteNote(user: User, instructorId: number): boolean {
++  return user.role === "admin" || (user.role === "instructor" && instructorId === user.id);
++}
++
++/**
++ * Saves the note on one class, replacing any earlier note. An empty note removes it.
++ * Returns the saved note, or null when it was removed.
++ */
++export function saveClassNote(user: User, sessionId: number, text: string): Result<string | null> {
++  const session = findSession(sessionId);
++  if (!session) return fail("That class doesn't exist.");
++  if (!canWriteNote(user, session.instructorId)) return fail("Only the class instructor or an admin can leave a note.");
++  const note = text.replace(/\r\n?/g, "\n").trim();
++  if (note.length > MAX_NOTE_LENGTH) {
++    return fail(`Notes can be up to ${MAX_NOTE_LENGTH} characters. That one is ${note.length}.`);
++  }
++  setSessionNote(sessionId, note || null);
++  return ok(note || null);
++}
+diff --git a/src/store.ts b/src/store.ts
+index 0c5903d..f77c159 100644
+--- a/src/store.ts
++++ b/src/store.ts
+@@ -28,6 +28,8 @@ export type ClassSession = {
+   room: string;
+   capacity: number;
+   cancelled: boolean;
++  /** A short note from the instructor for this one class, shown to members. */
++  note?: string;
+ };
+ 
+ export type BookingStatus = "booked" | "cancelled" | "attended" | "no_show";
+diff --git a/src/views/account.ts b/src/views/account.ts
+index 1970f40..fb04969 100644
+--- a/src/views/account.ts
++++ b/src/views/account.ts
+@@ -33,6 +33,7 @@ ${data.upcoming.length
+   ? html`<ul class="bookings">${data.upcoming.map(
+       ({ booking, session }) => html`<li>
+ <a href="/classes/${session.id}">${session.type.name}</a>, ${formatDateTime(session.startsAt)}
++${session.note ? html`<span class="class-note">Note: ${session.note}</span>` : ""}
+ <form class="inline" method="post" action="/bookings/${booking.id}/cancel"><button class="link">Cancel</button></form>
+ </li>`,
+     )}</ul>`
+diff --git a/src/views/classes.ts b/src/views/classes.ts
+index 3e9c68e..57c7c2d 100644
+--- a/src/views/classes.ts
++++ b/src/views/classes.ts
+@@ -45,6 +45,7 @@ export function renderClass(st: ClassPageState, user: User | null, flash: string
+ ${s.cancelled ? html`<p class="tag cancelled">Cancelled</p>` : ""}
+ <p class="when">${formatDateTime(s.startsAt)} &middot; ${s.type.durationMin} min &middot; ${s.room}</p>
+ <p>${s.type.description}</p>
++${s.note ? html`<aside class="class-note" aria-label="Note from the instructor"><strong>Note from the instructor:</strong> ${s.note}</aside>` : ""}
+ <dl class="facts">
+ <dt>Instructor</dt><dd>${st.instructor ? html`<a href="/instructors/${st.instructor.id}">${st.instructor.name}</a>` : "TBC"}</dd>
+ <dt>Level</dt><dd>${levelLabel(s.type.level)}</dd>
+diff --git a/src/views/teach.ts b/src/views/teach.ts
+index a81b8b2..17d4dc4 100644
+--- a/src/views/teach.ts
++++ b/src/views/teach.ts
+@@ -3,6 +3,7 @@ import type { SessionWithType } from "../repos/classes.ts";
+ import type { Booking, User } from "../store.ts";
+ import { html, raw } from "./html.ts";
+ import { layout } from "./layout.ts";
++import { MAX_NOTE_LENGTH } from "../services/notes.ts";
+ 
+ export type TeachRow = { session: SessionWithType; booked: number; waiting: number };
+ 
+@@ -59,6 +60,14 @@ ${lines.length
+ ${canMark ? html`<button>Save attendance</button>` : html`<p class="muted">Attendance opens when the class starts.</p>`}
+ </form>`
+   : html`<p class="empty">No one has booked yet.</p>`}
+-${waiting.length ? html`<h2>Waitlist</h2><ol>${waiting.map((w) => html`<li>${w?.name ?? "Unknown member"}</li>`)}</ol>` : ""}`,
++${waiting.length ? html`<h2>Waitlist</h2><ol>${waiting.map((w) => html`<li>${w?.name ?? "Unknown member"}</li>`)}</ol>` : ""}
++<h2>Note for this class</h2>
++${session.note ? html`<p class="class-note">${session.note}</p>` : html`<p class="empty">No note yet.</p>`}
++<form class="stack" method="post" action="/teach/classes/${session.id}/note">
++<label for="note">Shown to members on the class page, for this class only. Leave it empty to remove the note.</label>
++<textarea id="note" name="note" rows="3" maxlength="${MAX_NOTE_LENGTH}" placeholder="e.g. Bring a towel">${session.note ?? ""}</textarea>
++<span class="muted">Up to ${MAX_NOTE_LENGTH} characters.</span>
++<button>Save note</button>
++</form>`,
+   });
+ }
+diff --git a/test/class-notes.test.ts b/test/class-notes.test.ts
+new file mode 100644
+index 0000000..df68794
+--- /dev/null
++++ b/test/class-notes.test.ts
+@@ -0,0 +1,164 @@
++import { beforeEach, test } from "node:test";
++import assert from "node:assert/strict";
++import { freshStudio, get, post, signInAs, startServer } from "./helpers.ts";
++import { findSession } from "../src/repos/classes.ts";
++import { findUser } from "../src/repos/users.ts";
++import { MAX_NOTE_LENGTH, saveClassNote } from "../src/services/notes.ts";
++import { db } from "../src/store.ts";
++
++const { url, server } = await startServer();
++test.after(() => server.close());
++beforeEach(() => freshStudio());
++
++const instructor = () => findUser(3)!;
++const admin = () => findUser(4)!;
++const member = () => findUser(1)!;
++
++// --- service ---
++
++test("an instructor saves a note on their class, and saving again replaces it", () => {
++  assert.ok(saveClassNote(instructor(), 205, "Bring a towel").ok);
++  assert.equal(findSession(205)!.note, "Bring a towel");
++  assert.ok(saveClassNote(instructor(), 205, "Moved to Room B").ok);
++  assert.equal(findSession(205)!.note, "Moved to Room B");
++});
++
++test("saving an empty note removes it", () => {
++  assert.ok(saveClassNote(instructor(), 205, "Bring a towel").ok);
++  const result = saveClassNote(instructor(), 205, "   \r\n ");
++  assert.ok(result.ok);
++  assert.equal(result.value, null);
++  assert.equal(findSession(205)!.note, undefined);
++});
++
++test("a note belongs to one class, not every class with the same name", () => {
++  assert.ok(saveClassNote(instructor(), 201, "Bring a towel").ok);
++  // 206 and 301 are also Morning Flow.
++  assert.equal(findSession(206)!.note, undefined);
++  assert.equal(findSession(301)!.note, undefined);
++});
++
++test("notes are capped at 200 characters and a longer one is refused", () => {
++  assert.ok(saveClassNote(instructor(), 205, "Old note").ok);
++  const tooLong = saveClassNote(instructor(), 205, "x".repeat(MAX_NOTE_LENGTH + 1));
++  assert.equal(tooLong.ok, false);
++  if (!tooLong.ok) assert.match(tooLong.error, /200/);
++  assert.equal(findSession(205)!.note, "Old note");
++  assert.ok(saveClassNote(instructor(), 205, "y".repeat(MAX_NOTE_LENGTH)).ok);
++  assert.equal(findSession(205)!.note, "y".repeat(MAX_NOTE_LENGTH));
++});
++
++test("browser line endings count as one character", () => {
++  const text = "a\r\n".repeat(66) + "bc"; // 66*2 + 2 = 134 after normalising
++  assert.ok(saveClassNote(instructor(), 205, text).ok);
++  assert.equal(findSession(205)!.note, "a\n".repeat(66) + "bc");
++});
++
++test("members can't write notes, and instructors only on their own classes", () => {
++  assert.equal(saveClassNote(member(), 205, "hi").ok, false);
++  db().users.push({ id: 6, name: "Other Teacher", email: "o@example.test", role: "instructor", joinedOn: "2025-01-01" });
++  assert.equal(saveClassNote(findUser(6)!, 205, "hi").ok, false);
++  assert.equal(findSession(205)!.note, undefined);
++});
++
++test("admins can write notes on any class", () => {
++  assert.ok(saveClassNote(admin(), 205, "Desk says hi").ok);
++  assert.equal(findSession(205)!.note, "Desk says hi");
++});
++
++// --- HTTP ---
++
++test("instructor writes a note from the roster and sees it there with the box filled in", async () => {
++  const cookie = await signInAs(url, 3);
++  const res = await post(url, "/teach/classes/205/note", cookie, { note: "Bring a towel" });
++  assert.equal(res.status, 303);
++  assert.match(res.headers.get("location") ?? "", /^\/teach\/classes\/205\?flash=/);
++  const roster = await (await get(url, "/teach/classes/205", cookie)).text();
++  assert.match(roster, /<p class="class-note">Bring a towel<\/p>/);
++  assert.match(roster, /<textarea id="note" name="note"[^>]*>Bring a towel<\/textarea>/);
++});
++
++test("the roster note box starts empty when there is no note", async () => {
++  const cookie = await signInAs(url, 3);
++  const roster = await (await get(url, "/teach/classes/205", cookie)).text();
++  assert.match(roster, /<textarea id="note" name="note"[^>]*><\/textarea>/);
++  assert.match(roster, /action="\/teach\/classes\/205\/note"/);
++});
++
++test("the note shows on the class page for members and visitors", async () => {
++  const teacher = await signInAs(url, 3);
++  await post(url, "/teach/classes/205/note", teacher, { note: "Room change: Room B today" });
++  const asMember = await get(url, "/classes/205", await signInAs(url, 1));
++  assert.equal(asMember.status, 200);
++  assert.match(await asMember.text(), /Room change: Room B today/);
++  const anon = await get(url, "/classes/205");
++  assert.equal(anon.status, 200);
++  assert.match(await anon.text(), /Room change: Room B today/);
++  assert.doesNotMatch(await (await get(url, "/classes/206")).text(), /Room change/);
++});
++
++test("the note is shown as text, never as HTML", async () => {
++  const cookie = await signInAs(url, 3);
++  const evil = `<script>alert("x")</script> & <b>bold</b>`;
++  await post(url, "/teach/classes/205/note", cookie, { note: evil });
++  for (const [path, who] of [["/classes/205", 1], ["/account", 1], ["/teach/classes/205", 3]] as const) {
++    const body = await (await get(url, path, await signInAs(url, who))).text();
++    assert.doesNotMatch(body, /<script>alert/, path);
++    assert.doesNotMatch(body, /<b>bold<\/b>/, path);
++    assert.match(body, /&lt;script&gt;alert\(&quot;x&quot;\)&lt;\/script&gt; &amp; &lt;b&gt;bold&lt;\/b&gt;/, path);
++  }
++});
++
++test("a member posting the note form changes nothing", async () => {
++  const cookie = await signInAs(url, 1);
++  const res = await post(url, "/teach/classes/205/note", cookie, { note: "free classes!" });
++  assert.equal(res.status, 403);
++  assert.equal(findSession(205)!.note, undefined);
++  const anon = await fetch(`${url}/teach/classes/205/note`, {
++    method: "POST",
++    redirect: "manual",
++    headers: { "content-type": "application/x-www-form-urlencoded" },
++    body: "note=hi",
++  });
++  assert.equal(anon.status, 303);
++  assert.equal(findSession(205)!.note, undefined);
++});
++
++test("admin writes and changes a note on any class from the roster page", async () => {
++  const cookie = await signInAs(url, 4);
++  assert.equal((await post(url, "/teach/classes/302/note", cookie, { note: "First" })).status, 303);
++  assert.equal((await post(url, "/teach/classes/302/note", cookie, { note: "Second" })).status, 303);
++  assert.equal(findSession(302)!.note, "Second");
++  const roster = await (await get(url, "/teach/classes/302", cookie)).text();
++  assert.match(roster, />Second<\/textarea>/);
++});
++
++test("a note over 200 characters is refused with a message and the old note stays", async () => {
++  const cookie = await signInAs(url, 3);
++  await post(url, "/teach/classes/205/note", cookie, { note: "Keep me" });
++  const res = await post(url, "/teach/classes/205/note", cookie, { note: "z".repeat(201) });
++  assert.equal(res.status, 303);
++  assert.match(decodeURIComponent(res.headers.get("location") ?? ""), /200 characters/);
++  assert.equal(findSession(205)!.note, "Keep me");
++});
++
++test("saving the box empty removes the note everywhere", async () => {
++  const cookie = await signInAs(url, 3);
++  await post(url, "/teach/classes/205/note", cookie, { note: "Bring a towel" });
++  await post(url, "/teach/classes/205/note", cookie, { note: "" });
++  assert.equal(findSession(205)!.note, undefined);
++  assert.doesNotMatch(await (await get(url, "/classes/205")).text(), /Bring a towel/);
++});
++
++test("the note shows next to the booking in the member's upcoming classes", async () => {
++  const teacher = await signInAs(url, 3);
++  await post(url, "/teach/classes/205/note", teacher, { note: "Bring a towel" });
++  const body = await (await get(url, "/account", await signInAs(url, 1))).text();
++  const upcoming = body.slice(body.indexOf("<h2>Upcoming</h2>"), body.indexOf("<h2>History</h2>"));
++  assert.match(upcoming, /Strength Circuit[\s\S]*Bring a towel/);
++});
++
++test("unknown class is a 404 for the note form", async () => {
++  const cookie = await signInAs(url, 4);
++  assert.equal((await post(url, "/teach/classes/999/note", cookie, { note: "x" })).status, 404);
++});

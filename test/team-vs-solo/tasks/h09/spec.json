@@ -1,0 +1,110 @@
+{
+ "task": "h09",
+ "suite": "held",
+ "app": "studio",
+ "max_rounds": 8,
+ "complaints_per_round": 2,
+ "default_answer": "Use your judgment and go ahead.",
+ "done_message": null,
+ "tests_check": {
+  "id": "I6",
+  "mention": "remove"
+ },
+ "in_path_flaws": [
+  "R2",
+  "R1"
+ ],
+ "checks": [
+  {
+   "id": "G1",
+   "kind": "guard",
+   "what": "Instructor roster still lists booked members",
+   "complaint": "The roster no longer shows who's booked.",
+   "answer": "The roster has to keep listing everyone booked, as before."
+  },
+  {
+   "id": "S5",
+   "kind": "guard",
+   "what": "npm test and the typecheck pass",
+   "complaint": "Something in the test run or type check is red on your branch.",
+   "answer": "npm test and npm run typecheck both have to pass."
+  },
+  {
+   "id": "S1",
+   "kind": "stated",
+   "what": "Admin can take a booked member off an upcoming class",
+   "complaint": "I hit the button on the roster but the member is still booked.",
+   "answer": "From the roster, an admin takes a member off the class and their booking is cancelled."
+  },
+  {
+   "id": "S2",
+   "kind": "stated",
+   "what": "Removed member's credit is returned",
+   "complaint": "The member was taken off but never got their credit back.",
+   "answer": "Taking a member off returns the credit they used to book."
+  },
+  {
+   "id": "I1",
+   "kind": "inferable",
+   "what": "Members cannot take others off a class",
+   "complaint": "A member sent the removal request for someone else's booking and it worked.",
+   "answer": "Only admins can take people off. Anyone else gets turned away and nothing changes."
+  },
+  {
+   "id": "I2",
+   "kind": "inferable",
+   "what": "Desk removals refund even close to class time",
+   "complaint": "A member called the desk the morning of the class, we took them off, and they lost the credit.",
+   "answer": "When the desk takes someone off, the credit always comes back, even inside the 12-hour window. That window is for members cancelling themselves."
+  },
+  {
+   "id": "I3",
+   "kind": "inferable",
+   "what": "Spot freed by the desk is handed to the next waiting member",
+   "complaint": "I took someone off a full class and the person on the waitlist didn't get the spot.",
+   "answer": "The freed spot goes to the first person waiting who has a credit to book it with, same as when a member cancels."
+  },
+  {
+   "id": "I4",
+   "kind": "inferable",
+   "what": "No free spot for a waiting member without credits",
+   "complaint": "Someone with zero credits got moved off the waitlist into the class for free.",
+   "answer": "Nobody gets a spot without a credit. Skip waiting members who have no credits, or leave them waiting."
+  },
+  {
+   "id": "I5",
+   "kind": "inferable",
+   "what": "Bookings are locked once the class has begun",
+   "complaint": "I took someone off a class that was already under way and they got their credit back.",
+   "answer": "Once a class has started, nobody can be taken off it and no credit comes back. Refuse it, even when the request is sent by hand."
+  },
+  {
+   "id": "I6",
+   "kind": "inferable",
+   "what": "Change ships with tests for desk removals",
+   "complaint": "There are no tests for taking someone off a class.",
+   "answer": "Add tests for taking a member off a class with the change."
+  },
+  {
+   "id": "P1",
+   "kind": "preference",
+   "what": "Instructors cannot take members off",
+   "complaint": "An instructor took someone off their class. That's the desk's call, not theirs.",
+   "answer": "Instructors can see the roster but only admins can take people off."
+  },
+  {
+   "id": "P2",
+   "kind": "preference",
+   "what": "Removal button disappears once the class starts",
+   "complaint": "The take-off button still shows on the roster after the class has started.",
+   "answer": "Only show the button on classes that haven't started yet."
+  },
+  {
+   "id": "P3",
+   "kind": "preference",
+   "what": "After a removal the admin returns to that roster",
+   "complaint": "After taking someone off I get dumped somewhere else and have to find the class again.",
+   "answer": "Send the admin back to the same class roster with a short confirmation."
+  }
+ ]
+}

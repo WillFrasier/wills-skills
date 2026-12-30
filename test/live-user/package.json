@@ -1,0 +1,1 @@
+{"name":"live-user","private":true,"description":"Pinned browser tools for the simulated user.","dependencies":{"@playwright/mcp":"0.0.88"}}

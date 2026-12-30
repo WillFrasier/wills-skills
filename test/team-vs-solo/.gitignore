@@ -1,0 +1,4 @@
+# Run logs: agent transcripts, local only
+runs/
+*.log
+__pycache__/

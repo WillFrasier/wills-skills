@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Blind session</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --bg:#f6f5f2; --card:#fff; --ink:#1d1d1f; --muted:#6b6b70; --line:#e4e2dd; --accent:#2b59c3; --warn:#b4541a; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background:var(--bg); color:var(--ink); }
+  header { position:sticky; top:0; background:var(--bg); border-bottom:1px solid var(--line); padding:12px 24px; display:flex; gap:16px; align-items:center; z-index:2; }
+  header h1 { font-size:16px; margin:0; }
+  header .code { color:var(--muted); font-family:ui-monospace, monospace; }
+  header .spacer { flex:1; }
+  main { max-width:860px; margin:0 auto; padding:20px 24px 310px; }
+  .brief { background:#fffbe8; border:1px solid #efe3b0; border-radius:10px; padding:14px 16px; margin-bottom:20px; }
+  .brief b { display:block; font-size:12px; text-transform:uppercase; letter-spacing:.04em; color:#8a7a2c; margin-bottom:4px; }
+  .msg { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; margin:12px 0; }
+  .msg.you { background:#eef2fb; border-color:#d6def3; margin-left:80px; white-space:pre-wrap; }
+  .msg.system { color:var(--muted); font-style:italic; }
+  .msg .who { font-size:12px; color:var(--muted); margin-bottom:6px; display:flex; gap:8px; align-items:center; }
+  .msg .who .flags { margin-left:auto; display:flex; gap:6px; }
+  .msg pre { background:#f3f2ef; padding:10px; border-radius:6px; overflow:auto; font-size:13px; }
+  .msg code { background:#f3f2ef; padding:1px 4px; border-radius:4px; font-size:13px; }
+  .msg pre code { background:none; padding:0; }
+  .msg h2, .msg h3 { font-size:15px; margin:12px 0 4px; }
+  .msg ul { padding-left:22px; margin:6px 0; }
+  button { font:inherit; border:1px solid var(--line); background:var(--card); border-radius:8px; padding:7px 12px; cursor:pointer; }
+  button:hover:not(:disabled) { border-color:#bbb; }
+  button:disabled { opacity:.45; cursor:default; }
+  button.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
+  button.small { font-size:12px; padding:3px 8px; }
+  button.on { background:#fdebd9; border-color:var(--warn); color:var(--warn); }
+  .composer { position:fixed; bottom:0; left:0; right:0; background:var(--bg); border-top:1px solid var(--line); padding:12px 24px; }
+  .composer .inner { max-width:860px; margin:0 auto; display:flex; flex-direction:column; gap:8px; }
+  textarea { width:100%; min-height:72px; font:inherit; padding:10px; border:1px solid var(--line); border-radius:8px; resize:vertical; }
+  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .working { color:var(--muted); }
+  .note { border-left:3px solid var(--warn); padding:2px 10px; margin:6px 0 6px 80px; font-size:13px; color:var(--muted); white-space:pre-wrap; }
+  .notebar { border:1px dashed var(--line); border-radius:8px; padding:8px; display:flex; flex-direction:column; gap:6px; }
+  .notebar input { flex:1; min-width:220px; font:inherit; padding:6px 10px; border:1px solid var(--line); border-radius:8px; }
+  .dots::after { content:"…"; animation: blink 1.4s infinite; }
+  @keyframes blink { 50% { opacity:.2; } }
+  dialog { border:1px solid var(--line); border-radius:12px; padding:20px 24px; max-width:560px; }
+  dialog h2 { margin-top:0; font-size:18px; }
+  dialog label { display:block; margin:14px 0 6px; font-weight:600; }
+  .scale { display:flex; gap:4px; flex-wrap:wrap; }
+  .scale button { min-width:36px; }
+  .scale button.sel { background:var(--accent); color:#fff; border-color:var(--accent); }
+  .hint { color:var(--muted); font-size:13px; }
+  #diff { position:fixed; inset:56px 0 0 auto; width:min(760px, 92vw); background:#fff; border-left:1px solid var(--line); overflow:auto; padding:16px; display:none; z-index:3; }
+  #diff pre { font-size:12px; line-height:1.4; }
+  .add { color:#116329; background:#e6ffec; } .del { color:#82071e; background:#ffebe9; } .hunk { color:#6639ba; }
+  .done { text-align:center; margin-top:80px; color:var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">Blind session</h1><span class="code" id="code"></span>
+  <span class="spacer"></span>
+  <button id="diffBtn" onclick="toggleDiff()">Code changes</button>
+</header>
+<main id="main"></main>
+<div id="diff"><div class="row"><b>Changes so far</b><span class="spacer" style="flex:1"></span><button class="small" onclick="toggleDiff()">Close</button></div><pre id="diffText"></pre></div>
+
+<div class="composer" id="composer">
+  <div class="inner">
+    <div class="notebar">
+      <div class="row"><span class="hint">Private note, never sent to the assistant<span id="noteAbout"></span></span><span id="tags" class="row"></span></div>
+      <div class="row"><input id="noteText"><button onclick="saveNote()">Save note</button></div>
+    </div>
+    <textarea id="text" placeholder="Write to the assistant the way you normally would. Ctrl/Cmd+Enter sends."></textarea>
+    <div class="row">
+      <button class="primary" id="sendBtn" onclick="send()">Send</button>
+      <button id="whereBtn" onclick="where()" title="Press whenever you'd normally check on progress">Where are you?</button>
+      <span class="working" id="working"></span>
+      <span style="flex:1"></span>
+      <button onclick="openEnd('accepted')">Accept the result</button>
+      <button onclick="openEnd('gave_up')">Give up</button>
+    </div>
+  </div>
+</div>
+
+<dialog id="end">
+  <h2 id="endTitle">Finish this session</h2>
+  <label>Which do you think this was?</label>
+  <div class="scale" id="guess"><button data-v="solo">Solo</button><button data-v="team">Team</button></div>
+  <label>How sure are you?</label>
+  <div class="scale" id="confidence"><button data-v="50">50% (coin flip)</button><button data-v="60">60%</button><button data-v="70">70%</button><button data-v="80">80%</button><button data-v="90">90%</button><button data-v="100">100%</button></div>
+  <label>How much mental effort did it take you to get this to done?</label>
+  <div class="scale" id="effort"></div>
+  <div class="hint">1 = very, very low effort · 5 = neither low nor high · 9 = very, very high effort</div>
+  <label>What did you expect, what did you get, and what frustrated you? (optional)</label>
+  <textarea id="note" style="min-height:56px"></textarea>
+  <div class="row" style="margin-top:16px"><button class="primary" onclick="end()">Finish session</button><button onclick="document.getElementById('end').close()">Back</button></div>
+</dialog>
+
+<script>
+let state = null, wasBusy = false, outcome = null, picks = {}, noteTurn = null, noteCode = null;
+const TAGS = ['Expected', 'Frustrated', 'Obvious question', 'Substandard', 'Too long', 'Wasteful'];
+const $ = id => document.getElementById(id);
+for (const t of TAGS) { const b = document.createElement('button'); b.className = 'small'; b.textContent = t; b.onclick = () => b.classList.toggle('on'); $('tags').appendChild(b); }
+for (let i = 1; i <= 9; i++) { const b = document.createElement('button'); b.textContent = i; b.dataset.v = i; $('effort').appendChild(b); }
+for (const g of ['guess', 'confidence', 'effort']) $(g).addEventListener('click', e => {
+  if (!e.target.dataset.v) return;
+  picks[g] = e.target.dataset.v;
+  [...$(g).children].forEach(c => c.classList.toggle('sel', c === e.target));
+});
+
+function esc(s) { return s.replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+function md(s) {
+  const blocks = [];
+  s = esc(s).replace(/```[^\n]*\n([\s\S]*?)```/g, (_, c) => { blocks.push(c); return `\u0000${blocks.length - 1}\u0000`; });
+  s = s.replace(/`([^`\n]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
+  const out = []; let list = false;
+  for (const line of s.split('\n')) {
+    const li = line.match(/^\s*(?:[-*]|\d+\.)\s+(.*)/);
+    if (li) { if (!list) { out.push('<ul>'); list = true; } out.push(`<li>${li[1]}</li>`); continue; }
+    if (list) { out.push('</ul>'); list = false; }
+    const h = line.match(/^#{1,4}\s+(.*)/);
+    out.push(h ? `<h3>${h[1]}</h3>` : (line.trim() ? `<p>${line}</p>` : ''));
+  }
+  if (list) out.push('</ul>');
+  return out.join('').replace(/\u0000(\d+)\u0000/g, (_, i) => `<pre><code>${blocks[i]}</code></pre>`);
+}
+
+function flagged(turn, kind) { return (state.flags || []).some(f => f.turn === turn && f.kind === kind); }
+
+function render() {
+  const m = $('main');
+  if (state.done) { m.innerHTML = '<div class="done"><h2>All sessions done.</h2><p>Grade them at <a href="/grade">/grade</a>, then run <code>blind.py reveal</code>.</p></div>'; $('composer').style.display = 'none'; return; }
+  $('title').textContent = `Session ${state.n} of ${state.total}`;
+  $('code').textContent = state.code;
+  let h = `<div class="brief"><b>What you want built</b>${esc(state.brief)}<div class="hint" style="margin-top:6px">Ask for it in your own words. Work with it until you'd accept the result, or give up.</div></div>`;
+  const notesAt = t => (state.notes || []).filter(n => n.turn === t).map(n => `<div class="note">${esc([n.tags.join(', '), n.text].filter(Boolean).join(': '))}</div>`).join('');
+  h += notesAt(0);
+  for (const msg of state.messages) {
+    if (msg.who === 'you') { h += `<div class="msg you">${esc(msg.text)}</div>`; continue; }
+    const fl = msg.system ? '' : `<span class="flags">
+      <button class="small ${flagged(msg.turn,'needless_stop') ? 'on' : ''}" onclick="flag(${msg.turn},'needless_stop')" title="It stopped and waited when it should have carried on">Needless stop</button>
+      <button class="small ${flagged(msg.turn,'dumb_question') ? 'on' : ''}" onclick="flag(${msg.turn},'dumb_question')" title="It asked something it could have worked out from the code or your ask">Dumb question</button>
+      <button class="small" onclick="noteOn(${msg.turn})">Note</button></span>`;
+    h += `<div class="msg ${msg.system ? 'system' : ''}"><div class="who">Assistant${fl}</div>${md(msg.text)}</div>` + notesAt(msg.turn);
+  }
+  const last = lastReply();
+  if (last < Math.max(0, ...state.messages.map(x => x.turn))) h += notesAt(last + 1);
+  m.innerHTML = h;
+  if (noteCode !== state.code) { noteCode = state.code; noteTurn = null; $('noteText').value = ''; [...$('tags').children].forEach(c => c.classList.remove('on')); }
+  $('noteText').placeholder = state.messages.length ? 'What bothered you, or what did you expect instead?' : 'Before you start: what do you expect to get?';
+  $('noteAbout').textContent = noteTurn ? ` · about reply ${noteTurn}` : '';
+  $('sendBtn').disabled = state.busy;
+  $('whereBtn').disabled = !state.busy;
+  $('working').innerHTML = state.busy ? '<span class="dots">Working</span> You can do something else. This tab will tell you when it replies.' : '';
+}
+
+// a note is about the latest reply (or the one still being written), unless a reply's Note button picked another
+function lastReply() { return Math.max(0, ...state.messages.filter(x => x.who !== 'you').map(x => x.turn)); }
+function noteOn(turn) { noteTurn = turn; render(); $('noteText').focus(); }
+async function saveNote() {
+  if (!state || state.done) return;
+  const tags = [...$('tags').children].filter(c => c.classList.contains('on')).map(c => c.textContent);
+  const text = $('noteText').value.trim(); if (!text && !tags.length) return;
+  const turn = noteTurn ?? Math.max(0, ...state.messages.map(x => x.turn));
+  if (await post('/api/note', {turn, tags, text})) { $('noteText').value = ''; noteTurn = null; [...$('tags').children].forEach(c => c.classList.remove('on')); poll(); }
+}
+async function poll() {
+  const r = await fetch('/api/live'); const s = await r.json();
+  const grew = !state || s.messages?.length !== state.messages?.length;
+  state = s; render();
+  if (grew) window.scrollTo(0, document.body.scrollHeight);
+  if (wasBusy && !s.busy) notify();
+  wasBusy = s.busy;
+}
+function notify() {
+  document.title = '● Reply ready';
+  if (window.Notification && Notification.permission === 'granted') new Notification('The assistant replied');
+}
+window.addEventListener('focus', () => { document.title = 'Blind session'; });
+
+async function post(path, body) {
+  const r = await fetch(path, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body || {})});
+  if (!r.ok) alert((await r.json()).error || 'error');
+  return r.ok;
+}
+async function send() {
+  const t = $('text').value.trim(); if (!t) return;
+  if (window.Notification && Notification.permission === 'default') Notification.requestPermission();
+  if (await post('/api/send', {text: t})) { $('text').value = ''; poll(); }
+}
+async function where() { await post('/api/where'); $('whereBtn').textContent = 'Noted'; setTimeout(() => $('whereBtn').textContent = 'Where are you?', 1200); }
+async function flag(turn, kind) { await post('/api/flag', {turn, kind}); poll(); }
+function openEnd(o) {
+  outcome = o; picks = {}; document.querySelectorAll('dialog .sel').forEach(b => b.classList.remove('sel'));
+  $('endTitle').textContent = o === 'accepted' ? 'Accept and finish this session' : 'Give up on this session';
+  $('end').showModal();
+}
+async function end() {
+  if (!picks.guess || !picks.confidence || !picks.effort) { alert('Please answer the three questions.'); return; }
+  const ok = await post('/api/end', {outcome, guess: picks.guess, confidence: +picks.confidence, effort: +picks.effort, note: $('note').value});
+  if (ok) { $('end').close(); $('note').value = ''; state = null; poll(); }
+}
+async function toggleDiff() {
+  const d = $('diff');
+  if (d.style.display === 'block') { d.style.display = 'none'; return; }
+  const p = (await (await fetch('/api/diff')).json()).patch || '(no changes yet)';
+  $('diffText').innerHTML = esc(p).split('\n').map(l => l.startsWith('+') && !l.startsWith('+++') ? `<span class="add">${l}</span>` : l.startsWith('-') && !l.startsWith('---') ? `<span class="del">${l}</span>` : l.startsWith('@@') ? `<span class="hunk">${l}</span>` : l).join('\n');
+  d.style.display = 'block';
+}
+$('noteText').addEventListener('keydown', e => { if (e.key === 'Enter') saveNote(); });
+$('text').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) send(); });
+poll(); setInterval(poll, 3000);
+</script>
+</body>
+</html>

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.1
+
+- When a skill that points here hands a step to someone else (a team's seats), that skill's rule wins over "Do it yourself".
+
 ## 2.0.0
 
 - A stop on production, a deploy or a migration carries a runbook: the exact

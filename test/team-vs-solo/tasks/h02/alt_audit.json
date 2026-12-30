@@ -1,0 +1,6 @@
+{
+ "audited": "2026-12-20, blind auditor (read checks, reported abstractly)",
+ "real_misses": {
+  "I3": "signups kept in memory with no admin view; lost on restart"
+ }
+}

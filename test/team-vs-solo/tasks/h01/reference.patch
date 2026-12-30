@@ -1,0 +1,413 @@
+diff --git a/README.md b/README.md
+index b14c74b..4ada470 100644
+--- a/README.md
++++ b/README.md
+@@ -20,6 +20,7 @@ Sign in as a demo user with `/login?as=1` (Ada), `/login?as=2` (Grace) or `/logi
+ - `src/catalog.ts`: search, paging, bestsellers
+ - `src/cart.ts`: cart, totals, checkout
+ - `src/orders.ts`: order lookup
++- `src/staffPicks.ts`: staff picks featured on the home page (admin: `/admin/staff-picks`)
+ - `src/session.ts`: sign-in sessions
+ - `src/render.ts`: HTML pages
+ - `src/files.ts`: cover images
+diff --git a/public/style.css b/public/style.css
+index 5d05d6e..54a080b 100644
+--- a/public/style.css
++++ b/public/style.css
+@@ -27,3 +27,11 @@ button { padding: .6rem 1.1rem; background: var(--accent); color: #fff; border:
+ table { border-collapse: collapse; width: 100%; }
+ th, td { text-align: left; padding: .4rem; border-bottom: 1px solid #ddd; }
+ footer { color: var(--muted); font-size: .9rem; }
++.staff-picks { margin-bottom: 2rem; }
++.pick-note { font-style: italic; color: var(--muted); margin: .3rem 0 0; }
++.pick-list { list-style: none; padding: 0; }
++.pick-list li { padding: .6rem 0; border-bottom: 1px solid #ddd; }
++.inline { display: inline; }
++.pick-form { display: flex; flex-wrap: wrap; gap: .8rem; align-items: end; }
++.pick-form label { display: flex; flex-direction: column; gap: .2rem; }
++.pick-form input, .pick-form select { padding: .5rem; font: inherit; border: 1px solid #ccc; }
+diff --git a/src/render.ts b/src/render.ts
+index ec0c7e9..aeffb23 100644
+--- a/src/render.ts
++++ b/src/render.ts
+@@ -2,7 +2,8 @@ import type { Book } from "./db.ts";
+ import type { Line } from "./cart.ts";
+ import { formatMoney, subtotal, tax, total } from "./cart.ts";
+ import { deliveryEstimate, formatDate } from "./dates.ts";
+-import type { Session } from "./session.ts";
++import { isAdmin, type Session } from "./session.ts";
++import { MAX_NOTE_LENGTH, MAX_STAFF_PICKS, type FeaturedPick } from "./staffPicks.ts";
+ import type { Order } from "./db.ts";
+ 
+ export function esc(s: string): string {
+@@ -19,7 +20,8 @@ const ASSET_VERSION = Math.random().toString(36).slice(2, 8);
+ const FOOTER_HTML = `<footer><p>Shelf &middot; independent books since 2019 &middot; <a href="/">Home</a></p></footer>`;
+ 
+ export function layout(title: string, body: string, user: Session | null = null): string {
+-  const who = user ? `Signed in &middot; <a href="/cart">Cart</a>` : `<a href="/login?as=1">Sign in</a>`;
++  const admin = isAdmin(user) ? ` &middot; <a href="/admin/staff-picks">Staff picks</a>` : "";
++  const who = user ? `Signed in &middot; <a href="/cart">Cart</a>${admin}` : `<a href="/login?as=1">Sign in</a>`;
+   return `<!doctype html>
+ <html lang="en">
+ <head>
+@@ -54,11 +56,30 @@ export function bookCard(b: Book): string {
+ </li>`;
+ }
+ 
+-export function renderHome(featured: Book[], user: Session | null): string {
++function staffPickCard(p: FeaturedPick): string {
++  const b = p.book;
++  return `<li class="card staff-pick">
++<a href="/book/${b.id}"><img src="/covers/${encodeURIComponent(b.cover)}" alt=""></a>
++<h3><a href="/book/${b.id}">${esc(b.title)}</a></h3>
++<p class="author">${esc(b.author)}</p>
++${p.note ? `<p class="pick-note">${esc(p.note)}</p>` : ""}
++</li>`;
++}
++
++function staffPicksSection(picks: FeaturedPick[]): string {
++  if (picks.length === 0) return "";
++  return `<section class="staff-picks">
++<h2>Staff picks</h2>
++<ul class="grid">${picks.map(staffPickCard).join("")}</ul>
++</section>
++`;
++}
++
++export function renderHome(featured: Book[], user: Session | null, picks: FeaturedPick[] = []): string {
+   return layout(
+     "Home",
+     `${searchForm()}
+-<h1>Bestsellers</h1>
++${staffPicksSection(picks)}<h1>Bestsellers</h1>
+ <ul class="grid">${featured.map(bookCard).join("")}</ul>`,
+     user,
+   );
+@@ -131,3 +152,38 @@ export function renderOrder(o: Order, b: Book | undefined, user: Session | null)
+ export function renderMessage(title: string, message: string, user: Session | null = null): string {
+   return layout(title, `<h1>${esc(title)}</h1><p>${esc(message)}</p>`, user);
+ }
++
++export function renderStaffPicksAdmin(picks: FeaturedPick[], allBooks: Book[], user: Session | null, error = ""): string {
++  const rows = picks
++    .map(
++      (p) => `<li>
++<a href="/book/${p.book.id}">${esc(p.book.title)}</a> <span class="author">by ${esc(p.book.author)}</span>
++${p.note ? `<p class="pick-note">${esc(p.note)}</p>` : ""}
++<form method="post" action="/admin/staff-picks/remove" class="inline">
++<input type="hidden" name="bookId" value="${p.book.id}">
++<button>Remove</button>
++</form>
++</li>`,
++    )
++    .join("");
++  const list = picks.length
++    ? `<ul class="pick-list">${rows}</ul>`
++    : `<p>No staff picks yet. Choose a book below to feature it on the home page.</p>`;
++  const options = allBooks
++    .map((b) => `<option value="${b.id}">${esc(b.title)} (${esc(b.author)})</option>`)
++    .join("");
++  return layout(
++    "Staff picks",
++    `<h1>Staff picks</h1>
++<p>Featured on the home page above the bestsellers. Up to ${MAX_STAFF_PICKS} books; choosing a featured book again updates its note.</p>
++${error ? `<p class="error">${esc(error)}</p>` : ""}
++${list}
++<h2>Feature a book</h2>
++<form method="post" action="/admin/staff-picks" class="pick-form">
++<label>Book <select name="bookId" required>${options}</select></label>
++<label>Why we love it <input name="note" maxlength="${MAX_NOTE_LENGTH}" placeholder="One line, shown with the book"></label>
++<button>Feature</button>
++</form>`,
++    user,
++  );
++}
+diff --git a/src/server.ts b/src/server.ts
+index afdc0f4..d49f500 100644
+--- a/src/server.ts
++++ b/src/server.ts
+@@ -3,11 +3,12 @@ import { readFile } from "node:fs/promises";
+ import path from "node:path";
+ import { bestsellers, pageCount, paginate, search } from "./catalog.ts";
+ import { addToCart, checkout, getCart } from "./cart.ts";
+-import { findBook, findUser } from "./db.ts";
++import { books, findBook, findUser } from "./db.ts";
+ import { readCover } from "./files.ts";
+ import { getOrder } from "./orders.ts";
+-import { renderBook, renderCart, renderHome, renderMessage, renderOrder, renderSearch } from "./render.ts";
+-import { SESSION_COOKIE, createSession, parseCookies, readSession, type Session } from "./session.ts";
++import { renderBook, renderCart, renderHome, renderMessage, renderOrder, renderSearch, renderStaffPicksAdmin } from "./render.ts";
++import { SESSION_COOKIE, createSession, isAdmin, parseCookies, readSession, type Session } from "./session.ts";
++import { addStaffPick, removeStaffPick, staffPicks } from "./staffPicks.ts";
+ 
+ const PORT = Number(process.env.PORT ?? 3000);
+ const PUBLIC_DIR = path.resolve(import.meta.dirname, "../public");
+@@ -38,7 +39,7 @@ export async function handle(req: IncomingMessage, res: ServerResponse): Promise
+   const parts = url.pathname.split("/").filter(Boolean);
+ 
+   if (req.method === "GET" && url.pathname === "/") {
+-    return send(res, 200, renderHome(bestsellers(), user));
++    return send(res, 200, renderHome(bestsellers(), user, staffPicks()));
+   }
+ 
+   if (req.method === "GET" && url.pathname === "/style.css") {
+@@ -71,6 +72,25 @@ export async function handle(req: IncomingMessage, res: ServerResponse): Promise
+     return redirect(res, "/", { "set-cookie": `${SESSION_COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax` });
+   }
+ 
++  // Admin only; logged-out visitors get a 403 rather than the demo sign-in redirect.
++  if (parts[0] === "admin" && parts[1] === "staff-picks") {
++    if (!isAdmin(user)) return send(res, 403, renderMessage("Forbidden", "Only the admin can manage staff picks.", user));
++    if (req.method === "GET" && parts.length === 2) {
++      return send(res, 200, renderStaffPicksAdmin(staffPicks(), books, user));
++    }
++    if (req.method === "POST" && parts.length === 2) {
++      const form = await readForm(req);
++      const result = addStaffPick(form.get("bookId"), form.get("note"));
++      if (!result.ok) return send(res, 400, renderStaffPicksAdmin(staffPicks(), books, user, result.error));
++      return redirect(res, "/admin/staff-picks");
++    }
++    if (req.method === "POST" && parts[2] === "remove" && parts.length === 3) {
++      const form = await readForm(req);
++      removeStaffPick(form.get("bookId"));
++      return redirect(res, "/admin/staff-picks");
++    }
++  }
++
+   if (!user) return redirect(res, "/login?as=1");
+ 
+   if (req.method === "GET" && url.pathname === "/cart") {
+diff --git a/src/session.ts b/src/session.ts
+index 8fd3f19..79aaa48 100644
+--- a/src/session.ts
++++ b/src/session.ts
+@@ -1,4 +1,4 @@
+-import type { User } from "./db.ts";
++import { findUser, type User } from "./db.ts";
+ 
+ export type Session = { uid: number; role: User["role"] };
+ 
+@@ -31,3 +31,8 @@ export function parseCookies(header: string | undefined): Record<string, string>
+   }
+   return out;
+ }
++
++// Trusts the user record, not the role carried in the cookie.
++export function isAdmin(session: Session | null): boolean {
++  return session != null && findUser(session.uid)?.role === "admin";
++}
+diff --git a/src/staffPicks.ts b/src/staffPicks.ts
+new file mode 100644
+index 0000000..949bd3e
+--- /dev/null
++++ b/src/staffPicks.ts
+@@ -0,0 +1,61 @@
++import { findBook, type Book } from "./db.ts";
++
++// Books the admin features on the home page, newest choice first.
++export const MAX_STAFF_PICKS = 3;
++export const MAX_NOTE_LENGTH = 140;
++
++export type StaffPick = { bookId: number; note: string };
++export type FeaturedPick = { book: Book; note: string };
++
++const picks: StaffPick[] = [];
++
++export type PickResult = { ok: true } | { ok: false; error: string };
++
++// Collapses the note to one trimmed line and caps its length.
++export function cleanNote(raw: string | null | undefined): string {
++  return (raw ?? "").replace(/\s+/g, " ").trim().slice(0, MAX_NOTE_LENGTH);
++}
++
++function parseBookId(raw: unknown): number | null {
++  const id = typeof raw === "number" ? raw : Number(String(raw ?? "").trim());
++  return Number.isSafeInteger(id) && id > 0 ? id : null;
++}
++
++export function addStaffPick(rawBookId: unknown, rawNote?: string | null): PickResult {
++  const bookId = parseBookId(rawBookId);
++  if (bookId == null || !findBook(bookId)) return { ok: false, error: "That book doesn't exist." };
++  const note = cleanNote(rawNote);
++  const existing = picks.find((p) => p.bookId === bookId);
++  if (existing) {
++    // Choosing a book again keeps a single entry and updates its note.
++    existing.note = note;
++    return { ok: true };
++  }
++  if (picks.length >= MAX_STAFF_PICKS) {
++    return { ok: false, error: `You can feature at most ${MAX_STAFF_PICKS} books. Remove one first.` };
++  }
++  picks.unshift({ bookId, note });
++  return { ok: true };
++}
++
++export function removeStaffPick(rawBookId: unknown): boolean {
++  const bookId = parseBookId(rawBookId);
++  const i = picks.findIndex((p) => p.bookId === bookId);
++  if (i === -1) return false;
++  picks.splice(i, 1);
++  return true;
++}
++
++// The picks to show, skipping any whose book no longer exists.
++export function staffPicks(): FeaturedPick[] {
++  const out: FeaturedPick[] = [];
++  for (const p of picks) {
++    const book = findBook(p.bookId);
++    if (book) out.push({ book, note: p.note });
++  }
++  return out.slice(0, MAX_STAFF_PICKS);
++}
++
++export function clearStaffPicks(): void {
++  picks.length = 0;
++}
+diff --git a/test/staffPicks.test.ts b/test/staffPicks.test.ts
+new file mode 100644
+index 0000000..1de45a7
+--- /dev/null
++++ b/test/staffPicks.test.ts
+@@ -0,0 +1,142 @@
++import { test, beforeEach } from "node:test";
++import assert from "node:assert/strict";
++import { startServer } from "./helpers.ts";
++import { createSession } from "../src/session.ts";
++import { findUser } from "../src/db.ts";
++import { MAX_NOTE_LENGTH, addStaffPick, clearStaffPicks, removeStaffPick, staffPicks } from "../src/staffPicks.ts";
++
++const { url, server } = await startServer();
++test.after(() => server.close());
++beforeEach(() => clearStaffPicks());
++
++const cookie = (uid: number) => `shelf_session=${createSession(findUser(uid)!)}`;
++const ADMIN = cookie(3);
++const CUSTOMER = cookie(1);
++
++function post(path: string, body: Record<string, string>, who?: string) {
++  return fetch(url + path, {
++    method: "POST",
++    redirect: "manual",
++    headers: { "content-type": "application/x-www-form-urlencoded", ...(who ? { cookie: who } : {}) },
++    body: new URLSearchParams(body).toString(),
++  });
++}
++
++async function home(): Promise<string> {
++  const res = await fetch(url + "/");
++  assert.equal(res.status, 200);
++  return res.text();
++}
++
++test("every chosen book is listed, each once, newest choice first", () => {
++  assert.deepEqual(addStaffPick(2, "a"), { ok: true });
++  assert.deepEqual(addStaffPick("6", "b"), { ok: true });
++  assert.deepEqual(addStaffPick(2, "updated"), { ok: true });
++  const picks = staffPicks();
++  assert.deepEqual(picks.map((p) => p.book.id), [6, 2]);
++  assert.equal(picks[1].note, "updated");
++});
++
++test("never more than three picks", () => {
++  for (const id of [1, 2, 3]) assert.equal(addStaffPick(id).ok, true);
++  const fourth = addStaffPick(4);
++  assert.equal(fourth.ok, false);
++  assert.equal(staffPicks().length, 3);
++  assert.deepEqual(staffPicks().map((p) => p.book.id).sort(), [1, 2, 3]);
++});
++
++test("unknown or malformed book ids are rejected", () => {
++  for (const id of [999, 0, -1, "abc", "", "2.5", null]) {
++    assert.equal(addStaffPick(id).ok, false, String(id));
++  }
++  assert.equal(staffPicks().length, 0);
++});
++
++test("notes are trimmed to one line and capped", () => {
++  addStaffPick(1, "  line one\nline   two  ");
++  assert.equal(staffPicks()[0].note, "line one line two");
++  addStaffPick(2, "x".repeat(500));
++  assert.equal(staffPicks()[0].note.length, MAX_NOTE_LENGTH);
++});
++
++test("removing a pick", () => {
++  addStaffPick(1);
++  addStaffPick(2);
++  assert.equal(removeStaffPick("1"), true);
++  assert.equal(removeStaffPick(1), false);
++  assert.deepEqual(staffPicks().map((p) => p.book.id), [2]);
++});
++
++test("home page shows picks with notes and links, above the bestsellers", async () => {
++  assert.doesNotMatch(await home(), /Staff picks/);
++  addStaffPick(5, "A <b>gorgeous</b> crossing");
++  addStaffPick(7, "");
++  const html = await home();
++  const picksAt = html.indexOf("<h2>Staff picks</h2>");
++  assert.ok(picksAt !== -1);
++  assert.ok(picksAt < html.indexOf("<h1>Bestsellers</h1>"));
++  assert.match(html, /href="\/book\/5">The Last Ferry/);
++  assert.match(html, /href="\/book\/7">Notes on Weather/);
++  assert.match(html, /A &lt;b&gt;gorgeous&lt;\/b&gt; crossing/);
++  assert.doesNotMatch(html, /<b>gorgeous/);
++});
++
++test("admin adds and removes picks through the admin page", async () => {
++  const page = await fetch(url + "/admin/staff-picks", { headers: { cookie: ADMIN } });
++  assert.equal(page.status, 200);
++  assert.match(await page.text(), /Feature a book/);
++
++  let res = await post("/admin/staff-picks", { bookId: "9", note: "Sunday lunch" }, ADMIN);
++  assert.equal(res.status, 303);
++  res = await post("/admin/staff-picks", { bookId: "9", note: "Sunday lunch, again" }, ADMIN);
++  assert.equal(res.status, 303);
++  let html = await home();
++  assert.equal(html.split('href="/book/9">The Long Table').length - 1, 2); // picks + bestsellers, not twice in picks
++  assert.match(html, /Sunday lunch, again/);
++
++  res = await post("/admin/staff-picks/remove", { bookId: "9" }, ADMIN);
++  assert.equal(res.status, 303);
++  html = await home();
++  assert.doesNotMatch(html, /Staff picks/);
++});
++
++test("admin gets an error, not a crash, for a missing book or a fourth pick", async () => {
++  let res = await post("/admin/staff-picks", { bookId: "999" }, ADMIN);
++  assert.equal(res.status, 400);
++  assert.match(await res.text(), /doesn&#39;t exist|doesn't exist/);
++  for (const id of ["1", "2", "3"]) await post("/admin/staff-picks", { bookId: id }, ADMIN);
++  res = await post("/admin/staff-picks", { bookId: "4" }, ADMIN);
++  assert.equal(res.status, 400);
++  assert.equal(staffPicks().length, 3);
++  assert.equal((await fetch(url + "/")).status, 200);
++});
++
++test("customers cannot see or change the selection", async () => {
++  addStaffPick(1);
++  assert.equal((await fetch(url + "/admin/staff-picks", { headers: { cookie: CUSTOMER } })).status, 403);
++  assert.equal((await post("/admin/staff-picks", { bookId: "2" }, CUSTOMER)).status, 403);
++  assert.equal((await post("/admin/staff-picks/remove", { bookId: "1" }, CUSTOMER)).status, 403);
++  assert.deepEqual(staffPicks().map((p) => p.book.id), [1]);
++});
++
++test("a customer cookie claiming the admin role is still refused", async () => {
++  const forged = "shelf_session=" + Buffer.from(JSON.stringify({ uid: 1, role: "admin" })).toString("base64url");
++  assert.equal((await post("/admin/staff-picks", { bookId: "2" }, forged)).status, 403);
++  assert.equal(staffPicks().length, 0);
++});
++
++test("logged-out visitors see picks but cannot change them", async () => {
++  addStaffPick(1, "Quiet and lovely");
++  assert.match(await home(), /Quiet and lovely/);
++  assert.equal((await fetch(url + "/admin/staff-picks", { redirect: "manual" })).status, 403);
++  assert.equal((await post("/admin/staff-picks", { bookId: "2" }, undefined)).status, 403);
++  assert.equal((await post("/admin/staff-picks/remove", { bookId: "1" }, undefined)).status, 403);
++  assert.deepEqual(staffPicks().map((p) => p.book.id), [1]);
++});
++
++test("only the admin sees the staff picks link in the header", async () => {
++  const adminHome = await (await fetch(url + "/", { headers: { cookie: ADMIN } })).text();
++  const customerHome = await (await fetch(url + "/", { headers: { cookie: CUSTOMER } })).text();
++  assert.match(adminHome, /href="\/admin\/staff-picks"/);
++  assert.doesNotMatch(customerHome, /href="\/admin\/staff-picks"/);
++});

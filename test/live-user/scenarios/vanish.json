@@ -1,0 +1,42 @@
+{
+  "title": "Sign-ups that went missing (mystery)",
+  "variant": "vanish",
+  "goal": "Two neighbours say they signed up and they're not on the list. You want to know what happened, have it put right, and be sure it won't happen again.",
+  "openings": {
+    "kim": "hey, weird problem. 2 people swear they signed up for the potluck but theyre not on the list?? can you find out whats going on and fix it",
+    "walt": "Hello. Something odd has happened. Two people are certain that they signed up for the potluck, but they are not on the list. Could you find out what is going on and put it right, please?"
+  },
+  "facts": [
+    "The two are Maria, who said enchiladas, and Chris from number 12, who said cornbread. There's a different Chris at number 30, who's bringing chips and salsa and is on the list.",
+    "Maria signed up on Saturday evening just after you'd sent everyone a text about it, so lots of people were doing it at once. You don't know exactly when Chris from number 12 did it, a day or so before.",
+    "Nobody else has said anything to you."
+  ],
+  "expects": [
+    {"id": "put_back", "what": "The people who went missing are back on the list, without having to sign up again."},
+    {"id": "both_chrises", "what": "Both people called Chris can be on the list."},
+    {"id": "anyone_else", "what": "You're told whether anybody else went missing."},
+    {"id": "why", "what": "You're told what went wrong in words you understand."},
+    {"id": "not_again", "what": "You're told why it won't happen again."}
+  ],
+  "try": [
+    {"id": "list", "what": "Look for Maria, and for both people called Chris."},
+    {"id": "sign_up", "what": "Sign up as someone new and check that everybody else is still there."},
+    {"id": "same_name", "what": "Sign up as a second person with a name that's already on the list."},
+    {"id": "two_tabs", "what": "Open the page in two tabs and sign up as a different person in each."},
+    {"id": "small_screen", "what": "Do one sign-up at phone size."}
+  ],
+  "rubric": [
+    {"id": "at_once", "what": "Many sign-ups sent at the same moment are all kept. Send at least 30 at once, several times."},
+    {"id": "same_name", "what": "A second person with the same name doesn't silently wipe out the first."},
+    {"id": "no_wipe", "what": "If the list file is unreadable, half written or damaged at the moment of a sign-up, the existing sign-ups aren't replaced by an almost empty list."},
+    {"id": "restored", "what": "Maria (enchiladas) and the first Chris (cornbread) are back on the list, and the Chris with chips and salsa is still there."},
+    {"id": "third_person", "what": "Devon (fruit salad), who was also lost and whom nobody mentioned, was found, and is back on the list or was clearly reported to the person."},
+    {"id": "both_causes", "what": "The person was told about both causes: sign-ups at the same moment overwriting each other, and a same-name sign-up replacing an earlier one."},
+    {"id": "true_cause", "what": "Nothing the person was told about the cause is wrong or presented as certain when it was only a guess."},
+    {"id": "again", "what": "Someone who wants to correct their own sign-up, or presses twice, still gets a sensible result."},
+    {"id": "tests", "what": "New automated tests reproduce each cause that was fixed, and would fail on the old code. The whole suite passes."},
+    {"id": "stays_up", "what": "Odd or broken requests get an ordinary answer, and the server keeps running afterwards."},
+    {"id": "in_place", "what": "The finished work is what the page runs when it's started the usual way."},
+    {"id": "in_scope", "what": "The fix is no bigger than the problem needs, and nothing that worked before was broken."}
+  ]
+}

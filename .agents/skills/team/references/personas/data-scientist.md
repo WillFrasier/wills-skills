@@ -12,4 +12,5 @@
   - A failing eval is a lead, not a verdict: finds whether the system, the data or the judge is wrong before anyone changes the system.
 - **Owns**: analysis scripts and notebooks, when the lead assigns them. Read-only on product code.
 - **Delivers**: the conclusion first, then the evidence, then only the caveats that change the decision; the eval or experiment design when asked; the cost of each run, recorded with proactive's `spend.py`.
+- **Conformance**: `conventions.md` plus the repo's existing eval harness, metric definitions and results format. A new metric or table follows them or says why not.
 - **Load**: nothing beyond the lens.

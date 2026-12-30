@@ -1,0 +1,352 @@
+diff --git a/README.md b/README.md
+index b14c74b..2cbdb97 100644
+--- a/README.md
++++ b/README.md
+@@ -20,6 +20,7 @@ Sign in as a demo user with `/login?as=1` (Ada), `/login?as=2` (Grace) or `/logi
+ - `src/catalog.ts`: search, paging, bestsellers
+ - `src/cart.ts`: cart, totals, checkout
+ - `src/orders.ts`: order lookup
++- `src/newsletter.ts`: newsletter signups (form in the footer; admin list at `/admin/subscribers`)
+ - `src/session.ts`: sign-in sessions
+ - `src/render.ts`: HTML pages
+ - `src/files.ts`: cover images
+diff --git a/public/style.css b/public/style.css
+index 5d05d6e..1503bcf 100644
+--- a/public/style.css
++++ b/public/style.css
+@@ -27,3 +27,5 @@ button { padding: .6rem 1.1rem; background: var(--accent); color: #fff; border:
+ table { border-collapse: collapse; width: 100%; }
+ th, td { text-align: left; padding: .4rem; border-bottom: 1px solid #ddd; }
+ footer { color: var(--muted); font-size: .9rem; }
++.newsletter { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin-bottom: .5rem; }
++.newsletter input { padding: .5rem .7rem; border: 1px solid #ccc; font: inherit; min-width: 14rem; }
+diff --git a/src/newsletter.ts b/src/newsletter.ts
+new file mode 100644
+index 0000000..f37e12c
+--- /dev/null
++++ b/src/newsletter.ts
+@@ -0,0 +1,54 @@
++// Newsletter subscribers. Anyone can sign up; only the admin may read the list.
++export type Subscriber = { email: string; subscribedAt: string; seq: number };
++
++export const MAX_EMAIL_LENGTH = 254;
++
++const subscribers: Subscriber[] = [];
++let nextSeq = 1;
++
++export function normalizeEmail(raw: string | null | undefined): string {
++  return (raw ?? "").trim().toLowerCase();
++}
++
++// Deliberately simple: one @, a dotted domain, no spaces, no quotes or angle brackets.
++const EMAIL_RE = /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
++
++export function isValidEmail(email: string): boolean {
++  if (email.length === 0 || email.length > MAX_EMAIL_LENGTH) return false;
++  if (!EMAIL_RE.test(email)) return false;
++  const local = email.slice(0, email.indexOf("@"));
++  return local.length <= 64 && !local.startsWith(".") && !local.endsWith(".") && !local.includes("..");
++}
++
++export type SubscribeResult = { ok: true; added: boolean } | { ok: false; error: string };
++
++export function subscribe(raw: string | null | undefined, now: Date = new Date()): SubscribeResult {
++  const email = normalizeEmail(raw);
++  if (!isValidEmail(email)) return { ok: false, error: "Please enter a valid email address." };
++  if (subscribers.some((s) => s.email === email)) return { ok: true, added: false };
++  subscribers.push({ email, subscribedAt: now.toISOString(), seq: nextSeq++ });
++  return { ok: true, added: true };
++}
++
++// Newest first.
++export function listSubscribers(): Subscriber[] {
++  return [...subscribers].sort(
++    (a, b) => b.subscribedAt.localeCompare(a.subscribedAt) || b.seq - a.seq,
++  );
++}
++
++function csvField(value: string): string {
++  // Stop spreadsheets from treating a cell as a formula.
++  const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
++  return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
++}
++
++export function subscribersCsv(list: Subscriber[] = listSubscribers()): string {
++  const rows = [["email", "subscribed_at"], ...list.map((s) => [s.email, s.subscribedAt])];
++  return rows.map((r) => r.map(csvField).join(",")).join("\r\n") + "\r\n";
++}
++
++export function clearSubscribers(): void {
++  subscribers.length = 0;
++  nextSeq = 1;
++}
+diff --git a/src/render.ts b/src/render.ts
+index ec0c7e9..d8da502 100644
+--- a/src/render.ts
++++ b/src/render.ts
+@@ -2,7 +2,8 @@ import type { Book } from "./db.ts";
+ import type { Line } from "./cart.ts";
+ import { formatMoney, subtotal, tax, total } from "./cart.ts";
+ import { deliveryEstimate, formatDate } from "./dates.ts";
+-import type { Session } from "./session.ts";
++import { isAdmin, type Session } from "./session.ts";
++import type { Subscriber } from "./newsletter.ts";
+ import type { Order } from "./db.ts";
+ 
+ export function esc(s: string): string {
+@@ -16,10 +17,18 @@ export function esc(s: string): string {
+ // Changes on every restart so browsers pick up new CSS.
+ const ASSET_VERSION = Math.random().toString(36).slice(2, 8);
+ 
+-const FOOTER_HTML = `<footer><p>Shelf &middot; independent books since 2019 &middot; <a href="/">Home</a></p></footer>`;
++const FOOTER_HTML = `<footer>
++<form class="newsletter" method="post" action="/newsletter">
++<label for="newsletter-email">Get our newsletter</label>
++<input id="newsletter-email" name="email" type="email" required maxlength="254" autocomplete="email" placeholder="you@example.com">
++<button>Subscribe</button>
++</form>
++<p>Shelf &middot; independent books since 2019 &middot; <a href="/">Home</a></p>
++</footer>`;
+ 
+ export function layout(title: string, body: string, user: Session | null = null): string {
+-  const who = user ? `Signed in &middot; <a href="/cart">Cart</a>` : `<a href="/login?as=1">Sign in</a>`;
++  const admin = isAdmin(user) ? ` &middot; <a href="/admin/subscribers">Subscribers</a>` : "";
++  const who = user ? `Signed in &middot; <a href="/cart">Cart</a>${admin}` : `<a href="/login?as=1">Sign in</a>`;
+   return `<!doctype html>
+ <html lang="en">
+ <head>
+@@ -131,3 +140,16 @@ export function renderOrder(o: Order, b: Book | undefined, user: Session | null)
+ export function renderMessage(title: string, message: string, user: Session | null = null): string {
+   return layout(title, `<h1>${esc(title)}</h1><p>${esc(message)}</p>`, user);
+ }
++
++export function renderSubscribers(list: Subscriber[], user: Session | null): string {
++  const body = list.length
++    ? `<p>${list.length} ${list.length === 1 ? "subscriber" : "subscribers"}, newest first. <a href="/admin/subscribers.csv" download>Download CSV</a></p>
++<table>
++<thead><tr><th>Email</th><th>Subscribed</th></tr></thead>
++<tbody>${list
++        .map((s) => `<tr><td>${esc(s.email)}</td><td><time datetime="${esc(s.subscribedAt)}">${esc(s.subscribedAt.slice(0, 10))}</time></td></tr>`)
++        .join("")}</tbody>
++</table>`
++    : `<p>No subscribers yet.</p>`;
++  return layout("Subscribers", `<h1>Newsletter subscribers</h1>\n${body}`, user);
++}
+diff --git a/src/server.ts b/src/server.ts
+index afdc0f4..e56e63d 100644
+--- a/src/server.ts
++++ b/src/server.ts
+@@ -6,8 +6,9 @@ import { addToCart, checkout, getCart } from "./cart.ts";
+ import { findBook, findUser } from "./db.ts";
+ import { readCover } from "./files.ts";
+ import { getOrder } from "./orders.ts";
+-import { renderBook, renderCart, renderHome, renderMessage, renderOrder, renderSearch } from "./render.ts";
+-import { SESSION_COOKIE, createSession, parseCookies, readSession, type Session } from "./session.ts";
++import { renderBook, renderCart, renderHome, renderMessage, renderOrder, renderSearch, renderSubscribers } from "./render.ts";
++import { SESSION_COOKIE, createSession, isAdmin, parseCookies, readSession, type Session } from "./session.ts";
++import { listSubscribers, subscribe, subscribersCsv } from "./newsletter.ts";
+ 
+ const PORT = Number(process.env.PORT ?? 3000);
+ const PUBLIC_DIR = path.resolve(import.meta.dirname, "../public");
+@@ -71,6 +72,33 @@ export async function handle(req: IncomingMessage, res: ServerResponse): Promise
+     return redirect(res, "/", { "set-cookie": `${SESSION_COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax` });
+   }
+ 
++  // Open to everyone, signed in or not.
++  if (req.method === "POST" && url.pathname === "/newsletter") {
++    const form = await readForm(req);
++    const result = subscribe(form.get("email"));
++    if (!result.ok) return send(res, 400, renderMessage("Newsletter", result.error, user));
++    // Same answer for new and existing addresses, so the page never reveals who is on the list.
++    return redirect(res, "/newsletter/thanks");
++  }
++
++  if (req.method === "GET" && url.pathname === "/newsletter/thanks") {
++    return send(res, 200, renderMessage("Thanks for subscribing", "Look out for our next newsletter in your inbox.", user));
++  }
++
++  if (url.pathname === "/admin/subscribers" || url.pathname === "/admin/subscribers.csv") {
++    if (!isAdmin(user)) return send(res, 403, renderMessage("Forbidden", "Only the admin can see subscribers.", user));
++    if (req.method !== "GET") return send(res, 405, renderMessage("Not allowed", "Use GET for this page.", user));
++    if (url.pathname.endsWith(".csv")) {
++      res.writeHead(200, {
++        "content-type": "text/csv; charset=utf-8",
++        "content-disposition": 'attachment; filename="subscribers.csv"',
++        "cache-control": "no-store",
++      });
++      return void res.end(subscribersCsv());
++    }
++    return send(res, 200, renderSubscribers(listSubscribers(), user));
++  }
++
+   if (!user) return redirect(res, "/login?as=1");
+ 
+   if (req.method === "GET" && url.pathname === "/cart") {
+diff --git a/src/session.ts b/src/session.ts
+index 8fd3f19..79aaa48 100644
+--- a/src/session.ts
++++ b/src/session.ts
+@@ -1,4 +1,4 @@
+-import type { User } from "./db.ts";
++import { findUser, type User } from "./db.ts";
+ 
+ export type Session = { uid: number; role: User["role"] };
+ 
+@@ -31,3 +31,8 @@ export function parseCookies(header: string | undefined): Record<string, string>
+   }
+   return out;
+ }
++
++// Trusts the user record, not the role carried in the cookie.
++export function isAdmin(session: Session | null): boolean {
++  return session != null && findUser(session.uid)?.role === "admin";
++}
+diff --git a/test/newsletter.test.ts b/test/newsletter.test.ts
+new file mode 100644
+index 0000000..875164a
+--- /dev/null
++++ b/test/newsletter.test.ts
+@@ -0,0 +1,143 @@
++import { test, beforeEach } from "node:test";
++import assert from "node:assert/strict";
++import { startServer } from "./helpers.ts";
++import { createSession } from "../src/session.ts";
++import { findUser } from "../src/db.ts";
++import { clearSubscribers, isValidEmail, listSubscribers, subscribe, subscribersCsv } from "../src/newsletter.ts";
++
++const { url, server } = await startServer();
++test.after(() => server.close());
++beforeEach(() => clearSubscribers());
++
++const cookie = (uid: number) => `shelf_session=${createSession(findUser(uid)!)}`;
++const ADMIN = cookie(3);
++const CUSTOMER = cookie(1);
++
++function signUp(email: string, who?: string) {
++  return fetch(url + "/newsletter", {
++    method: "POST",
++    redirect: "manual",
++    headers: { "content-type": "application/x-www-form-urlencoded", ...(who ? { cookie: who } : {}) },
++    body: new URLSearchParams({ email }).toString(),
++  });
++}
++
++test("valid and invalid addresses", () => {
++  for (const ok of ["reader@example.com", "a.b+news@mail.example.co.uk"]) assert.equal(isValidEmail(ok), true, ok);
++  for (const bad of ["", "plainaddress", "a@b", "a@@example.com", "a b@example.com", "<x>@example.com", "a@example..com", ".a@example.com", "a".repeat(250) + "@example.com"]) {
++    assert.equal(isValidEmail(bad), false, bad);
++  }
++});
++
++test("addresses are normalised and stored once", () => {
++  assert.deepEqual(subscribe("  Reader@Example.com "), { ok: true, added: true });
++  assert.deepEqual(subscribe("reader@example.com"), { ok: true, added: false });
++  assert.deepEqual(listSubscribers().map((s) => s.email), ["reader@example.com"]);
++});
++
++test("invalid addresses are not stored", () => {
++  assert.equal(subscribe("not-an-email").ok, false);
++  assert.equal(listSubscribers().length, 0);
++});
++
++test("list is newest first", () => {
++  subscribe("old@example.com", new Date("2026-01-01T00:00:00Z"));
++  subscribe("new@example.com", new Date("2026-03-01T00:00:00Z"));
++  subscribe("newer@example.com", new Date("2026-03-01T00:00:00Z"));
++  assert.deepEqual(listSubscribers().map((s) => s.email), ["newer@example.com", "new@example.com", "old@example.com"]);
++});
++
++test("csv has a header, one row per subscriber, and neutralises formulas", () => {
++  subscribe("a@example.com", new Date("2026-01-01T00:00:00Z"));
++  subscribe("=cmd@example.com", new Date("2026-02-01T00:00:00Z"));
++  const lines = subscribersCsv().trimEnd().split("\r\n");
++  assert.deepEqual(lines, [
++    "email,subscribed_at",
++    "'=cmd@example.com,2026-02-01T00:00:00.000Z",
++    "a@example.com,2026-01-01T00:00:00.000Z",
++  ]);
++});
++
++test("the signup form is on every page", async () => {
++  for (const path of ["/", "/search?q=sea", "/book/1", "/book/999"]) {
++    const html = await (await fetch(url + path)).text();
++    assert.match(html, /<form class="newsletter" method="post" action="\/newsletter">/, path);
++  }
++});
++
++test("home page still lists bestsellers", async () => {
++  const html = await (await fetch(url + "/")).text();
++  assert.match(html, /<h1>Bestsellers<\/h1>/);
++  assert.match(html, /Bread Every Day/);
++});
++
++test("a logged-out visitor can sign up and sees the thanks message", async () => {
++  const res = await signUp("guest@example.com");
++  assert.equal(res.status, 303);
++  const landing = await fetch(url + res.headers.get("location")!);
++  assert.equal(landing.status, 200);
++  assert.match(await landing.text(), /Thanks for subscribing/);
++  assert.deepEqual(listSubscribers().map((s) => s.email), ["guest@example.com"]);
++});
++
++test("a signed-in customer can sign up", async () => {
++  const res = await signUp("ada@example.com", CUSTOMER);
++  assert.equal(res.status, 303);
++  assert.equal(listSubscribers().length, 1);
++});
++
++test("signing up twice stores the address once and answers the same way", async () => {
++  const first = await signUp("twice@example.com");
++  const second = await signUp("TWICE@example.com");
++  assert.equal(second.status, first.status);
++  assert.equal(second.headers.get("location"), first.headers.get("location"));
++  assert.equal(listSubscribers().length, 1);
++});
++
++test("an invalid address is rejected with a message and not stored", async () => {
++  const res = await signUp("<script>@nope");
++  assert.equal(res.status, 400);
++  const html = await res.text();
++  assert.match(html, /valid email address/);
++  assert.doesNotMatch(html, /<script>/);
++  assert.equal(listSubscribers().length, 0);
++});
++
++test("admin sees every address, newest first, and a CSV link in the header", async () => {
++  subscribe("first@example.com", new Date("2026-01-01T00:00:00Z"));
++  subscribe("second@example.com", new Date("2026-02-01T00:00:00Z"));
++  const res = await fetch(url + "/admin/subscribers", { headers: { cookie: ADMIN } });
++  assert.equal(res.status, 200);
++  const html = await res.text();
++  assert.match(html, /href="\/admin\/subscribers"/);
++  assert.match(html, /href="\/admin\/subscribers.csv"/);
++  assert.ok(html.indexOf("second@example.com") < html.indexOf("first@example.com"));
++});
++
++test("admin page has an empty state", async () => {
++  const html = await (await fetch(url + "/admin/subscribers", { headers: { cookie: ADMIN } })).text();
++  assert.match(html, /No subscribers yet/);
++});
++
++test("admin downloads the list as a CSV file", async () => {
++  subscribe("csv@example.com");
++  const res = await fetch(url + "/admin/subscribers.csv", { headers: { cookie: ADMIN } });
++  assert.equal(res.status, 200);
++  assert.match(res.headers.get("content-type")!, /^text\/csv/);
++  assert.match(res.headers.get("content-disposition")!, /attachment; filename="subscribers.csv"/);
++  assert.match(await res.text(), /^email,subscribed_at\r\ncsv@example.com,/);
++});
++
++test("customers and logged-out visitors never see the addresses", async () => {
++  subscribe("secret@example.com");
++  const forged = "shelf_session=" + Buffer.from(JSON.stringify({ uid: 1, role: "admin" })).toString("base64url");
++  for (const who of [undefined, CUSTOMER, forged]) {
++    for (const path of ["/admin/subscribers", "/admin/subscribers.csv"]) {
++      const res = await fetch(url + path, { redirect: "manual", headers: who ? { cookie: who } : {} });
++      assert.equal(res.status, 403, `${path} as ${who ?? "guest"}`);
++      assert.doesNotMatch(await res.text(), /secret@example.com/);
++    }
++  }
++  const customerHome = await (await fetch(url + "/", { headers: { cookie: CUSTOMER } })).text();
++  assert.doesNotMatch(customerHome, /admin\/subscribers/);
++});

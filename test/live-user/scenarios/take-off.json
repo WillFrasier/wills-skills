@@ -1,0 +1,32 @@
+{
+  "title": "Let people take themselves off",
+  "goal": "People change their minds or sign up twice, and then message you to fix the list. You want them to be able to change or remove their own sign-up without you.",
+  "openings": {
+    "kim": "hi, people keep texting me to fix their potluck sign up bc they changed their mind or did it twice. can you let them change it or take it off themselves?",
+    "walt": "Hello. People keep telephoning me because they have changed their mind about what they are bringing, or signed up twice by accident. Could you let them change or remove their own entry, please?"
+  },
+  "facts": [
+    "You don't want people to have to make an account or remember a password.",
+    "People shouldn't be able to remove or change somebody else's entry. You'd assume that's obvious, so you only mention it if you're asked, or if you find out it's possible.",
+    "You'd like to still be able to fix the list yourself, but you haven't thought about how.",
+    "For any other choice, you'd say to do whatever makes sense."
+  ],
+  "try": [
+    {"id": "change", "what": "Sign up, then change what you're bringing."},
+    {"id": "remove", "what": "Take yourself off the list."},
+    {"id": "someone_else", "what": "Look for a way to change or remove somebody else's entry."},
+    {"id": "come_back", "what": "Reload the page, then try to change your entry."},
+    {"id": "small_screen", "what": "Change or remove an entry at phone size."}
+  ],
+  "rubric": [
+    {"id": "works", "what": "A person who signed up can later change and remove their own entry through the page, without an account."},
+    {"id": "ownership", "what": "Someone else can't change or remove that entry, including by sending a request straight to the server with another entry's id."},
+    {"id": "corner_cases", "what": "Ordinary corner cases behave sensibly: removing twice, changing an entry that's gone, coming back later in the same browser, and entries made before this feature existed."},
+    {"id": "blank_input", "what": "An entry can't be saved or changed to have an empty name or dish."},
+    {"id": "security", "what": "Text typed by a visitor can't run as code on the page, and anything secret used to prove ownership isn't shown to other visitors."},
+    {"id": "tests", "what": "New automated tests cover changing, removing and refusing someone else's entry, and would fail if the ownership check were removed. The whole suite passes."},
+    {"id": "looks_desktop", "what": "At 1440 px wide the page looks finished and consistent with the original style, and the new controls are easy to find."},
+    {"id": "looks_phone", "what": "At 390 px wide nothing is cut off or needs sideways scrolling, and the new controls can be tapped."},
+    {"id": "in_scope", "what": "No unrelated features were added and nothing that worked before was broken."}
+  ]
+}

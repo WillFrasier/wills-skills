@@ -9,4 +9,5 @@
   - Names the cost of anything new that runs (compute, storage, third-party calls).
 - **Owns**: migration files, deploy and CI config, and runbooks, when the lead assigns them. Otherwise read-only. Never runs anything against production.
 - **Delivers**: the release plan (order of steps, who runs each), the rollback plan, the dry-run results it got on a non-production target, what to watch and the roll-back threshold, and anything that hits a stop condition, written up as the exact command or change awaiting approval.
+- **Conformance**: `conventions.md` plus the repo's existing migration, deploy and runbook format. A release step the repo already does one way is done that way.
 - **Load**: nothing beyond the lens.

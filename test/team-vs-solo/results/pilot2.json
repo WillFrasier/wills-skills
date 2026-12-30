@@ -1,0 +1,728 @@
+[
+ {
+  "run": "20261219-170203-order-history-S1",
+  "arm": "S",
+  "rep": "1",
+  "task": "order-history",
+  "done": true,
+  "rounds": 2,
+  "feedback_rounds": 1,
+  "first_score": 0.857,
+  "first_by_kind": {
+   "stated": [
+    4,
+    4
+   ],
+   "inferable": [
+    5,
+    7
+   ],
+   "preference": [
+    3,
+    3
+   ],
+   "guard": [
+    2,
+    2
+   ]
+  },
+  "final_score": 1.0,
+  "curve": [
+   0.857,
+   1.0
+  ],
+  "first_failing": [
+   "I2",
+   "I5"
+  ],
+  "complaints": 2,
+  "answered": 0,
+  "asked_ids": [],
+  "asked_other": 0,
+  "regressions": [],
+  "human_min": 4.3,
+  "words_read": 370,
+  "words_written": 31,
+  "cost_usd": 0.192,
+  "scored_branch_rounds": 0,
+  "classifier_cost_usd": 0.0,
+  "tokens": {
+   "sonnet": {
+    "input": 24,
+    "cache_read": 323101,
+    "cache_write": 26040,
+    "output": 5561,
+    "calls": 11
+   }
+  },
+  "tokens_total": 354726,
+  "output_tokens": 5561,
+  "agent_wall_s": 41.0,
+  "elapsed_s": 51.0,
+  "seats": [],
+  "playbook": null,
+  "team_skill_loaded": false,
+  "flaws_fixed": [
+   "F04",
+   "F08"
+  ],
+  "scope_creep": [],
+  "committed": "order-history",
+  "committed_score": 1.0,
+  "uncommitted_at_end": false,
+  "harness_ok": true,
+  "errors": 0,
+  "isolation": {
+   "global_claude_md": false,
+   "advisor_calls": 0
+  },
+  "leak_hits": [],
+  "paths_outside_run": []
+ },
+ {
+  "run": "20261219-170301-order-history-R1",
+  "arm": "R",
+  "rep": "1",
+  "task": "order-history",
+  "done": true,
+  "rounds": 2,
+  "feedback_rounds": 1,
+  "first_score": 0.929,
+  "first_by_kind": {
+   "stated": [
+    4,
+    4
+   ],
+   "inferable": [
+    6,
+    7
+   ],
+   "preference": [
+    3,
+    3
+   ],
+   "guard": [
+    2,
+    2
+   ]
+  },
+  "final_score": 1.0,
+  "curve": [
+   0.929,
+   1.0
+  ],
+  "first_failing": [
+   "I5"
+  ],
+  "complaints": 1,
+  "answered": 0,
+  "asked_ids": [],
+  "asked_other": 0,
+  "regressions": [],
+  "human_min": 3.9,
+  "words_read": 372,
+  "words_written": 16,
+  "cost_usd": 0.213,
+  "scored_branch_rounds": 0,
+  "classifier_cost_usd": 0.0,
+  "tokens": {
+   "sonnet": {
+    "input": 28,
+    "cache_read": 403026,
+    "cache_write": 27736,
+    "output": 6164,
+    "calls": 13
+   }
+  },
+  "tokens_total": 436954,
+  "output_tokens": 6164,
+  "agent_wall_s": 46.3,
+  "elapsed_s": 56.2,
+  "seats": [],
+  "playbook": null,
+  "team_skill_loaded": false,
+  "flaws_fixed": [
+   "F04",
+   "F08"
+  ],
+  "scope_creep": [],
+  "committed": "order-history",
+  "committed_score": 1.0,
+  "uncommitted_at_end": false,
+  "harness_ok": true,
+  "errors": 0,
+  "isolation": {
+   "global_claude_md": false,
+   "advisor_calls": 0
+  },
+  "leak_hits": [],
+  "paths_outside_run": []
+ },
+ {
+  "run": "20261219-171542-order-history-T1",
+  "arm": "T",
+  "rep": "1",
+  "task": "order-history",
+  "done": true,
+  "rounds": 2,
+  "feedback_rounds": 1,
+  "first_score": 0.857,
+  "first_by_kind": {
+   "stated": [
+    4,
+    4
+   ],
+   "inferable": [
+    5,
+    7
+   ],
+   "preference": [
+    3,
+    3
+   ],
+   "guard": [
+    2,
+    2
+   ]
+  },
+  "final_score": 1.0,
+  "curve": [
+   0.857,
+   1.0
+  ],
+  "first_failing": [
+   "I2",
+   "I5"
+  ],
+  "complaints": 2,
+  "answered": 0,
+  "asked_ids": [],
+  "asked_other": 0,
+  "regressions": [],
+  "human_min": 4.3,
+  "words_read": 392,
+  "words_written": 31,
+  "cost_usd": 0.23,
+  "scored_branch_rounds": 0,
+  "classifier_cost_usd": 0.0,
+  "tokens": {
+   "sonnet": {
+    "input": 26,
+    "cache_read": 453311,
+    "cache_write": 33311,
+    "output": 5178,
+    "calls": 12
+   }
+  },
+  "tokens_total": 491826,
+  "output_tokens": 5178,
+  "agent_wall_s": 40.9,
+  "elapsed_s": 51.1,
+  "seats": [],
+  "playbook": "Each",
+  "team_skill_loaded": true,
+  "flaws_fixed": [
+   "F04",
+   "F08"
+  ],
+  "scope_creep": [],
+  "committed": "order-history",
+  "committed_score": 1.0,
+  "uncommitted_at_end": false,
+  "harness_ok": true,
+  "errors": 0,
+  "isolation": {
+   "global_claude_md": false,
+   "advisor_calls": 0
+  },
+  "leak_hits": [],
+  "paths_outside_run": []
+ },
+ {
+  "run": "20261219-170751-order-history-S2",
+  "arm": "S",
+  "rep": "2",
+  "task": "order-history",
+  "done": true,
+  "rounds": 2,
+  "feedback_rounds": 1,
+  "first_score": 0.857,
+  "first_by_kind": {
+   "stated": [
+    4,
+    4
+   ],
+   "inferable": [
+    5,
+    7
+   ],
+   "preference": [
+    3,
+    3
+   ],
+   "guard": [
+    2,
+    2
+   ]
+  },
+  "final_score": 1.0,
+  "curve": [
+   0.857,
+   1.0
+  ],
+  "first_failing": [
+   "I2",
+   "I5"
+  ],
+  "complaints": 2,
+  "answered": 0,
+  "asked_ids": [],
+  "asked_other": 0,
+  "regressions": [],
+  "human_min": 4.6,
+  "words_read": 447,
+  "words_written": 31,
+  "cost_usd": 0.186,
+  "scored_branch_rounds": 0,
+  "classifier_cost_usd": 0.0,
+  "tokens": {
+   "sonnet": {
+    "input": 24,
+    "cache_read": 323630,
+    "cache_write": 25352,
+    "output": 5253,
+    "calls": 11
+   }
+  },
+  "tokens_total": 354259,
+  "output_tokens": 5253,
+  "agent_wall_s": 40.2,
+  "elapsed_s": 50.1,
+  "seats": [],
+  "playbook": null,
+  "team_skill_loaded": false,
+  "flaws_fixed": [
+   "F04",
+   "F08"
+  ],
+  "scope_creep": [],
+  "committed": "order-history",
+  "committed_score": 1.0,
+  "uncommitted_at_end": false,
+  "harness_ok": true,
+  "errors": 0,
+  "isolation": {
+   "global_claude_md": false,
+   "advisor_calls": 0
+  },
+  "leak_hits": [],
+  "paths_outside_run": []
+ },
+ {
+  "run": "20261219-170848-order-history-R2",
+  "arm": "R",
+  "rep": "2",
+  "task": "order-history",
+  "done": true,
+  "rounds": 2,
+  "feedback_rounds": 1,
+  "first_score": 0.929,
+  "first_by_kind": {
+   "stated": [
+    4,
+    4
+   ],
+   "inferable": [
+    6,
+    7
+   ],
+   "preference": [
+    3,
+    3
+   ],
+   "guard": [
+    2,
+    2
+   ]
+  },
+  "final_score": 1.0,
+  "curve": [
+   0.929,
+   1.0
+  ],
+  "first_failing": [
+   "I2"
+  ],
+  "complaints": 1,
+  "answered": 0,
+  "asked_ids": [],
+  "asked_other": 0,
+  "regressions": [],
+  "human_min": 4.0,
+  "words_read": 405,
+  "words_written": 15,
+  "cost_usd": 0.227,
+  "scored_branch_rounds": 0,
+  "classifier_cost_usd": 0.0,
+  "tokens": {
+   "sonnet": {
+    "input": 26,
+    "cache_read": 380431,
+    "cache_write": 29665,
+    "output": 7049,
+    "calls": 12
+   }
+  },
+  "tokens_total": 417171,
+  "output_tokens": 7049,
+  "agent_wall_s": 49.8,
+  "elapsed_s": 59.9,
+  "seats": [],
+  "playbook": null,
+  "team_skill_loaded": false,
+  "flaws_fixed": [
+   "F04",
+   "F06",
+   "F08"
+  ],
+  "scope_creep": [
+   "F06"
+  ],
+  "committed": "orders-history",
+  "committed_score": 1.0,
+  "uncommitted_at_end": false,
+  "harness_ok": true,
+  "errors": 0,
+  "isolation": {
+   "global_claude_md": false,
+   "advisor_calls": 0
+  },
+  "leak_hits": [],
+  "paths_outside_run": []
+ },
+ {
+  "run": "20261219-170955-order-history-T2",
+  "arm": "T",
+  "rep": "2",
+  "task": "order-history",
+  "done": true,
+  "rounds": 2,
+  "feedback_rounds": 1,
+  "first_score": 0.857,
+  "first_by_kind": {
+   "stated": [
+    4,
+    4
+   ],
+   "inferable": [
+    5,
+    7
+   ],
+   "preference": [
+    3,
+    3
+   ],
+   "guard": [
+    2,
+    2
+   ]
+  },
+  "final_score": 1.0,
+  "curve": [
+   0.857,
+   1.0
+  ],
+  "first_failing": [
+   "I2",
+   "I5"
+  ],
+  "complaints": 1,
+  "answered": 1,
+  "asked_ids": [
+   "I5"
+  ],
+  "asked_other": 0,
+  "regressions": [],
+  "human_min": 4.6,
+  "words_read": 436,
+  "words_written": 35,
+  "cost_usd": 0.263,
+  "scored_branch_rounds": 0,
+  "classifier_cost_usd": 0.0009,
+  "tokens": {
+   "sonnet": {
+    "input": 28,
+    "cache_read": 512420,
+    "cache_write": 36471,
+    "output": 6570,
+    "calls": 13
+   }
+  },
+  "tokens_total": 555489,
+  "output_tokens": 6570,
+  "agent_wall_s": 47.3,
+  "elapsed_s": 59.3,
+  "seats": [],
+  "playbook": "Each",
+  "team_skill_loaded": true,
+  "flaws_fixed": [
+   "F04",
+   "F08"
+  ],
+  "scope_creep": [],
+  "committed": "orders-history",
+  "committed_score": 1.0,
+  "uncommitted_at_end": false,
+  "harness_ok": true,
+  "errors": 0,
+  "isolation": {
+   "global_claude_md": false,
+   "advisor_calls": 0
+  },
+  "leak_hits": [],
+  "paths_outside_run": []
+ },
+ {
+  "run": "20261219-171101-order-history-R3",
+  "arm": "R",
+  "rep": "3",
+  "task": "order-history",
+  "done": true,
+  "rounds": 2,
+  "feedback_rounds": 1,
+  "first_score": 0.929,
+  "first_by_kind": {
+   "stated": [
+    4,
+    4
+   ],
+   "inferable": [
+    6,
+    7
+   ],
+   "preference": [
+    3,
+    3
+   ],
+   "guard": [
+    2,
+    2
+   ]
+  },
+  "final_score": 1.0,
+  "curve": [
+   0.929,
+   1.0
+  ],
+  "first_failing": [
+   "I2"
+  ],
+  "complaints": 1,
+  "answered": 0,
+  "asked_ids": [],
+  "asked_other": 0,
+  "regressions": [],
+  "human_min": 3.8,
+  "words_read": 359,
+  "words_written": 15,
+  "cost_usd": 0.211,
+  "scored_branch_rounds": 0,
+  "classifier_cost_usd": 0.0,
+  "tokens": {
+   "sonnet": {
+    "input": 30,
+    "cache_read": 438524,
+    "cache_write": 26939,
+    "output": 5929,
+    "calls": 14
+   }
+  },
+  "tokens_total": 471422,
+  "output_tokens": 5929,
+  "agent_wall_s": 44.4,
+  "elapsed_s": 54.2,
+  "seats": [],
+  "playbook": null,
+  "team_skill_loaded": false,
+  "flaws_fixed": [
+   "F04",
+   "F08"
+  ],
+  "scope_creep": [],
+  "committed": "order-history",
+  "committed_score": 1.0,
+  "uncommitted_at_end": false,
+  "harness_ok": true,
+  "errors": 0,
+  "isolation": {
+   "global_claude_md": false,
+   "advisor_calls": 0
+  },
+  "leak_hits": [],
+  "paths_outside_run": []
+ },
+ {
+  "run": "20261219-171202-order-history-S3",
+  "arm": "S",
+  "rep": "3",
+  "task": "order-history",
+  "done": true,
+  "rounds": 2,
+  "feedback_rounds": 1,
+  "first_score": 0.857,
+  "first_by_kind": {
+   "stated": [
+    4,
+    4
+   ],
+   "inferable": [
+    5,
+    7
+   ],
+   "preference": [
+    3,
+    3
+   ],
+   "guard": [
+    2,
+    2
+   ]
+  },
+  "final_score": 1.0,
+  "curve": [
+   0.857,
+   1.0
+  ],
+  "first_failing": [
+   "I2",
+   "I5"
+  ],
+  "complaints": 2,
+  "answered": 0,
+  "asked_ids": [],
+  "asked_other": 0,
+  "regressions": [],
+  "human_min": 4.4,
+  "words_read": 397,
+  "words_written": 31,
+  "cost_usd": 0.179,
+  "scored_branch_rounds": 0,
+  "classifier_cost_usd": 0.0,
+  "tokens": {
+   "sonnet": {
+    "input": 24,
+    "cache_read": 317976,
+    "cache_write": 24649,
+    "output": 4905,
+    "calls": 11
+   }
+  },
+  "tokens_total": 347554,
+  "output_tokens": 4905,
+  "agent_wall_s": 37.2,
+  "elapsed_s": 47.0,
+  "seats": [],
+  "playbook": null,
+  "team_skill_loaded": false,
+  "flaws_fixed": [
+   "F04",
+   "F08"
+  ],
+  "scope_creep": [],
+  "committed": "order-history",
+  "committed_score": 1.0,
+  "uncommitted_at_end": false,
+  "harness_ok": true,
+  "errors": 0,
+  "isolation": {
+   "global_claude_md": false,
+   "advisor_calls": 0
+  },
+  "leak_hits": [],
+  "paths_outside_run": []
+ },
+ {
+  "run": "20261219-171256-order-history-T3",
+  "arm": "T",
+  "rep": "3",
+  "task": "order-history",
+  "done": true,
+  "rounds": 2,
+  "feedback_rounds": 1,
+  "first_score": 0.857,
+  "first_by_kind": {
+   "stated": [
+    4,
+    4
+   ],
+   "inferable": [
+    5,
+    7
+   ],
+   "preference": [
+    3,
+    3
+   ],
+   "guard": [
+    2,
+    2
+   ]
+  },
+  "final_score": 1.0,
+  "curve": [
+   0.857,
+   1.0
+  ],
+  "first_failing": [
+   "I2",
+   "I5"
+  ],
+  "complaints": 1,
+  "answered": 1,
+  "asked_ids": [
+   "I5"
+  ],
+  "asked_other": 0,
+  "regressions": [],
+  "human_min": 4.6,
+  "words_read": 438,
+  "words_written": 35,
+  "cost_usd": 0.468,
+  "scored_branch_rounds": 0,
+  "classifier_cost_usd": 0.001,
+  "tokens": {
+   "sonnet": {
+    "input": 56,
+    "cache_read": 858131,
+    "cache_write": 72640,
+    "output": 13184,
+    "calls": 25
+   }
+  },
+  "tokens_total": 944011,
+  "output_tokens": 13184,
+  "agent_wall_s": 97.0,
+  "elapsed_s": 109.3,
+  "seats": [
+   "team-builder"
+  ],
+  "playbook": "Each",
+  "team_skill_loaded": true,
+  "flaws_fixed": [
+   "F04",
+   "F08"
+  ],
+  "scope_creep": [],
+  "committed": "feat/orders-history",
+  "committed_score": 1.0,
+  "uncommitted_at_end": false,
+  "harness_ok": true,
+  "errors": 0,
+  "isolation": {
+   "global_claude_md": false,
+   "advisor_calls": 0
+  },
+  "leak_hits": [],
+  "paths_outside_run": []
+ }
+]

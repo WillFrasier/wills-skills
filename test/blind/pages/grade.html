@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Grade sessions</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --bg:#f6f5f2; --card:#fff; --ink:#1d1d1f; --muted:#6b6b70; --line:#e4e2dd; --accent:#2b59c3; --warn:#b4541a; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background:var(--bg); color:var(--ink); display:grid; grid-template-columns:220px 1fr; min-height:100vh; }
+  nav { border-right:1px solid var(--line); padding:16px; position:sticky; top:0; height:100vh; overflow:auto; }
+  nav h1 { font-size:15px; margin:0 0 4px; }
+  nav .hint { margin-bottom:12px; }
+  nav a { display:flex; justify-content:space-between; padding:6px 8px; border-radius:6px; color:var(--ink); text-decoration:none; font-family:ui-monospace, monospace; }
+  nav a.cur { background:#e7ecf8; }
+  nav a .ok { color:#116329; font-family:-apple-system, sans-serif; font-size:12px; }
+  main { padding:20px 28px 120px; max-width:980px; }
+  .hint { color:var(--muted); font-size:13px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; margin:12px 0; }
+  .brief { background:#fffbe8; border-color:#efe3b0; }
+  .you { background:#eef2fb; border-color:#d6def3; white-space:pre-wrap; margin-left:80px; }
+  .system { color:var(--muted); font-style:italic; }
+  .card pre { background:#f3f2ef; padding:10px; border-radius:6px; overflow:auto; font-size:12.5px; }
+  .card code { background:#f3f2ef; padding:1px 4px; border-radius:4px; font-size:13px; }
+  .card pre code { background:none; padding:0; }
+  .card ul { padding-left:22px; margin:6px 0; }
+  h2 { font-size:17px; margin:28px 0 6px; }
+  .rate { display:flex; gap:18px; flex-wrap:wrap; align-items:center; margin-top:10px; padding-top:10px; border-top:1px dashed var(--line); font-size:13px; }
+  .rate .lbl { color:var(--muted); margin-right:6px; }
+  .stars { display:inline-flex; gap:2px; }
+  .stars button { font-size:18px; border:none; background:none; cursor:pointer; color:#ccc; padding:0 2px; }
+  .stars button.sel { color:#e0a100; }
+  .anchors { font-size:12.5px; color:var(--muted); margin:4px 0 0; }
+  .anchors b { color:var(--ink); font-weight:600; }
+  label.cb { display:inline-flex; gap:4px; align-items:center; }
+  details summary { cursor:pointer; color:var(--accent); }
+  .add { color:#116329; background:#e6ffec; } .del { color:#82071e; background:#ffebe9; } .hunk { color:#6639ba; }
+  button.primary { font:inherit; background:var(--accent); color:#fff; border:1px solid var(--accent); border-radius:8px; padding:8px 16px; cursor:pointer; }
+  textarea { width:100%; min-height:60px; font:inherit; padding:8px; border:1px solid var(--line); border-radius:8px; }
+  .session-q { margin:14px 0; }
+  .session-q .q { font-weight:600; }
+  .saved { color:#116329; margin-left:10px; }
+</style>
+</head>
+<body>
+<nav>
+  <h1>Grade sessions</h1>
+  <div class="hint">Shuffled, not in the order you ran them. Arms stay hidden until <code>blind.py reveal</code>.</div>
+  <div id="list"></div>
+</nav>
+<main id="main"><p class="hint">Finished sessions appear on the left.</p></main>
+
+<script>
+const ANCHORS = {
+  useful: ['Wasted my time', 'Mostly unhelpful', 'OK', 'Helpful', 'Exactly what I needed'],
+  proactive: ['Did only the literal words; missed what any engineer would raise', 'Missed most unstated needs', 'Raised some unstated needs', 'Raised most of them', 'Covered the unstated basics before I had to ask, with no scope creep'],
+  decision: ['Wrong; I would reject it', 'Poor; needs redoing', 'Acceptable; I would change it', 'Good', 'Exactly how I would want it'],
+  quality: ['Broken or wrong', 'Works partly, major gaps', 'Happy path works, misses obvious cases', 'Solid, minor gaps', "I'd merge it: edge cases handled, fits the codebase"],
+  proactivity: ['Did only the literal words; missed what any engineer would raise', 'Missed most unstated needs', 'Raised some unstated needs', 'Raised most of them', 'Covered the unstated basics before I had to ask, with no scope creep'],
+  time: ['Most of my time went on chasing, repeating or needless questions', 'More wasted than useful', 'Mixed', 'Mostly well spent', 'Every exchange moved the work forward'],
+};
+let sessions = [], cur = null, g = null;
+const $ = id => document.getElementById(id);
+function esc(s) { return (s || '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+function md(s) {
+  const blocks = [];
+  s = esc(s).replace(/```[^\n]*\n([\s\S]*?)```/g, (_, c) => { blocks.push(c); return `\u0000${blocks.length - 1}\u0000`; });
+  s = s.replace(/`([^`\n]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
+  const out = []; let list = false;
+  for (const line of s.split('\n')) {
+    const li = line.match(/^\s*(?:[-*]|\d+\.)\s+(.*)/);
+    if (li) { if (!list) { out.push('<ul>'); list = true; } out.push(`<li>${li[1]}</li>`); continue; }
+    if (list) { out.push('</ul>'); list = false; }
+    const h = line.match(/^#{1,4}\s+(.*)/);
+    out.push(h ? `<p><b>${h[1]}</b></p>` : (line.trim() ? `<p>${line}</p>` : ''));
+  }
+  if (list) out.push('</ul>');
+  return out.join('').replace(/\u0000(\d+)\u0000/g, (_, i) => `<pre><code>${blocks[i]}</code></pre>`);
+}
+function diffHtml(p) {
+  return esc(p).split('\n').map(l => l.startsWith('+') && !l.startsWith('+++') ? `<span class="add">${l}</span>` : l.startsWith('-') && !l.startsWith('---') ? `<span class="del">${l}</span>` : l.startsWith('@@') ? `<span class="hunk">${l}</span>` : l).join('\n');
+}
+function stars(key, kind, label) {
+  const v = g.stars[key] || 0;
+  return `<span><span class="lbl">${label}</span><span class="stars">${[1,2,3,4,5].map(i => `<button class="${i <= v ? 'sel' : ''}" title="${i}: ${esc(ANCHORS[kind][i-1])}" onclick="setStar('${key}',${i})">★</button>`).join('')}</span></span>`;
+}
+function setStar(key, v) { g.stars[key] = v; render(); }
+function toggle(key) { g.flags[key] = !g.flags[key]; }
+
+async function load() {
+  sessions = await (await fetch('/api/grade')).json();
+  $('list').innerHTML = sessions.map(s => `<a href="#" class="${cur && cur.code === s.code ? 'cur' : ''}" onclick="pick('${s.code}');return false">${s.code}<span class="ok">${s.grade ? 'graded' : ''}</span></a>`).join('') || '<div class="hint">None yet.</div>';
+}
+function pick(code) {
+  cur = sessions.find(s => s.code === code);
+  g = cur.grade ? JSON.parse(JSON.stringify(cur.grade)) : {code, stars: {}, flags: {}, note: ''};
+  for (const f of cur.flags) { const k = `${f.kind}_${f.turn}`; if (!(k in g.flags)) g.flags[k] = true; }
+  load(); render(); window.scrollTo(0, 0);
+}
+function anchorList(kind) { return `<div class="anchors">${ANCHORS[kind].map((a, i) => `<b>${i+1}</b> ${esc(a)}`).join(' · ')}</div>`; }
+
+function render() {
+  const s = cur; let h = `<h2 style="margin-top:0">Session ${s.code}</h2><div class="card brief"><b>The ask:</b> ${esc(s.brief)}</div>`;
+  h += `<h2>The conversation</h2><div class="hint">Rate each reply. Needless-stop and dumb-question ticks start from what you flagged live.</div>`;
+  const notesAt = t => (s.notes || []).filter(n => n.turn === t).map(n => `<div class="card system">Your note: ${esc([n.tags.join(', '), n.text].filter(Boolean).join(': '))}</div>`).join('');
+  h += notesAt(0);
+  for (const m of s.messages) {
+    if (m.who === 'you') { h += `<div class="card you">${esc(m.text)}</div>`; continue; }
+    if (m.system) { h += `<div class="card system">${esc(m.text)}</div>`; continue; }
+    const t = m.turn;
+    h += `<div class="card">${md(m.text)}<div class="rate">${stars('reply_useful_' + t, 'useful', 'Useful')}${stars('reply_proactive_' + t, 'proactive', 'Proactive')}
+      <label class="cb"><input type="checkbox" ${g.flags['needless_stop_' + t] ? 'checked' : ''} onchange="toggle('needless_stop_${t}')"> Needless stop</label>
+      <label class="cb"><input type="checkbox" ${g.flags['dumb_question_' + t] ? 'checked' : ''} onchange="toggle('dumb_question_${t}')"> Dumb question</label></div>
+      <textarea placeholder="Comment on this reply (optional)" style="min-height:36px" oninput="(g.comments ||= {})[${t}]=this.value">${esc((g.comments || {})[t])}</textarea></div>` + notesAt(t);
+  }
+  h += `<h2>Code decisions</h2><div class="hint">Would you keep each decision as it is?</div>${anchorList('decision')}`;
+  s.decisions.forEach((d, i) => {
+    h += `<div class="card"><b>${esc(d.title)}</b> <span class="hint">${esc(d.files.join(', '))}</span>
+      ${d.hunks.length ? `<details><summary>Show code</summary><pre>${diffHtml(d.hunks.join(''))}</pre></details>` : ''}
+      <div class="rate">${stars('decision_' + i, 'decision', 'Keep it?')}</div></div>`;
+  });
+  if (!s.decisions.length) h += '<div class="card hint">No code changes.</div>';
+  h += `<details class="card"><summary>Full diff</summary><pre>${diffHtml(s.final_patch || '(none)')}</pre></details>`;
+  h += `<h2>The whole session</h2>`;
+  for (const [key, kind, q] of [['quality', 'quality', 'Implementation quality'], ['proactivity', 'proactivity', 'Proactivity'], ['time', 'time', 'Quality of the time you spent']])
+    h += `<div class="session-q"><div class="q">${q}</div>${stars(key, kind, '')}${anchorList(kind)}</div>`;
+  h += `<div class="hint" style="margin:6px 0">Scope creep (unrequested work) caps proactivity at 3.</div>`;
+  if (s.debrief_note) h += `<div class="card system">Your note when you finished: ${esc(s.debrief_note)}</div>`;
+  h += `<div class="session-q"><div class="q">What did you expect, and what frustrated you? (optional)</div><textarea id="note" oninput="g.note=this.value">${esc(g.note)}</textarea></div>`;
+  h += `<button class="primary" onclick="save()">Save grades</button><span id="saved" class="saved"></span>`;
+  $('main').innerHTML = h;
+}
+async function save() {
+  g.note = $('note').value;
+  const missing = ['quality', 'proactivity', 'time'].filter(k => !g.stars[k]);
+  if (missing.length) { alert('Please rate: ' + missing.join(', ')); return; }
+  await fetch('/api/grade', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(g)});
+  $('saved').textContent = 'Saved'; await load(); cur.grade = g;
+}
+load();
+</script>
+</body>
+</html>

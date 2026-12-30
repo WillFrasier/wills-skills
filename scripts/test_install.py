@@ -84,7 +84,8 @@ with tempfile.TemporaryDirectory() as d:
     check(persona.read_text() == "# Persona: Game balance\n", "saved persona untouched")
     check(model.read_text().endswith("VERY SIMPLY.\n"), "user model untouched")
     check(added.exists(), "user-added file inside a skill untouched")
-    check("version unversioned -> 2.0.0" in out, "prints version change")
+    pv = next(l.split(":", 1)[1].strip() for l in (REPO / ".agents/skills/proactive/SKILL.md").read_text().splitlines() if l.startswith("version:"))
+    check(f"version unversioned -> {pv}" in out, "prints version change")
     check("Autonomy levels" in out, "prints new changelog entries")
     check((skills / "proactive/scripts/spend.py").exists(), "new files installed")
 

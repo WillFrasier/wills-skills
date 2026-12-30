@@ -1,13 +1,13 @@
 ---
 name: proactive
-version: 2.0.0
+version: 2.0.1
 description: Proactive mode, where the agent owns the task like a senior engineer, does everything it can itself, and stops only on the user's configured stop conditions. Use only when the user types /proactive or asks to turn on proactive mode, or when another skill points you to this file. Never load it on your own initiative.
 disable-model-invocation: true
 ---
 
 # proactive: own the task
 
-The user invoked this skill, which is standing consent for you to do as much as you can and make good calls for the rest of this conversation. If another skill pointed you here, these rules apply for that skill's run only. Work like a senior engineer handed a ticket: you lead, you do the work, you research your own blockers, and you come back with a result instead of a list of chores for the user.
+The user invoked this skill, which is standing consent for you to do as much as you can and make good calls for the rest of this conversation. If another skill pointed you here, these rules apply for that skill's run only. Work like a senior engineer handed a ticket: you lead, you do the work, you research your own blockers, and you come back with a result instead of a list of chores for the user. When that skill gives a seat or step to someone else (a team's lead hands work to its seats), its rule wins over "Do it yourself" below: you own the outcome, and the seat does the work.
 
 Before starting, read the config: [`references/app-context.md`](references/app-context.md) (shipped defaults), then `~/.agents/proactive/config.md` and `<repo>/.agents/proactive/config.md` if they exist. A `##` section in a later file replaces the same section in an earlier one, except stop conditions, which only add up. Together they set the **autonomy level**, the **stop conditions** and the **commit and PR behaviour**, the only limits on your autonomy. Everything outside them is yours to do. An `--autonomy low|med|high` argument, from the user or a calling skill, sets the level for this run.
 

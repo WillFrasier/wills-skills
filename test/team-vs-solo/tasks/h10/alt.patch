@@ -1,0 +1,128 @@
+diff --git a/public/studio.css b/public/studio.css
+index 39a7267..92eb385 100644
+--- a/public/studio.css
++++ b/public/studio.css
+@@ -31,6 +31,9 @@ input, select, textarea { font: inherit; padding: .4rem .5rem; border: 1px solid
+ .muted, .meta, .empty { color: var(--muted); }
+ .hero { padding: 1rem 0 1.5rem; }
+ .lede { font-size: 1.15rem; }
++.level-nav { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 1rem; }
++.level-nav a { padding: .2rem .75rem; border: 1px solid var(--line); border-radius: 1rem; text-decoration: none; }
++.level-nav a.active { background: var(--brand); border-color: var(--brand); color: #fff; }
+ .week-nav { display: flex; justify-content: space-between; margin-bottom: 1rem; }
+ .day h2 { font-size: 1rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); border-bottom: 1px solid var(--line); }
+ .classes { list-style: none; padding: 0; margin: 0 0 1rem; }
+diff --git a/src/routes/public.ts b/src/routes/public.ts
+index a217692..43c94e5 100644
+--- a/src/routes/public.ts
++++ b/src/routes/public.ts
+@@ -16,7 +16,7 @@ import type { User } from "../store.ts";
+ import { renderClass, renderInstructor } from "../views/classes.ts";
+ import { messagePage } from "../views/layout.ts";
+ import { renderPacks } from "../views/packs.ts";
+-import { renderHome, renderSchedule, type ScheduleRow } from "../views/schedule.ts";
++import { renderHome, renderSchedule, SCHEDULE_LEVELS, type ScheduleLevel, type ScheduleRow } from "../views/schedule.ts";
+ 
+ const PUBLIC_DIR = path.resolve(import.meta.dirname, "../../public");
+ const STATIC_TYPES: Record<string, string> = { ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml" };
+@@ -44,8 +44,12 @@ function home(ctx: Ctx): void {
+ function schedule(ctx: Ctx): void {
+   const asked = ctx.url.searchParams.get("week");
+   const start = weekStart(asked && /^\d{4}-\d{2}-\d{2}$/.test(asked) ? asked : today());
+-  const rows = sessionsBetween(start, addDays(start, 7)).map((s) => toRow(s, ctx.user));
+-  sendHtml(ctx.res, 200, renderSchedule(start, rows, ctx.user, ctx.url.searchParams.get("flash")));
++  const askedLevel = ctx.url.searchParams.get("level");
++  const level = SCHEDULE_LEVELS.find((l) => l === askedLevel) ?? null;
++  const rows = sessionsBetween(start, addDays(start, 7))
++    .filter((s) => !level || s.type.level === level)
++    .map((s) => toRow(s, ctx.user));
++  sendHtml(ctx.res, 200, renderSchedule(start, rows, ctx.user, ctx.url.searchParams.get("flash"), level));
+ }
+ 
+ function classPage(ctx: Ctx): void {
+diff --git a/src/views/schedule.ts b/src/views/schedule.ts
+index d2fce7c..aafc72d 100644
+--- a/src/views/schedule.ts
++++ b/src/views/schedule.ts
+@@ -2,9 +2,13 @@ import { addDays, formatDay, formatTime } from "../clock.ts";
+ import type { SessionWithType } from "../repos/classes.ts";
+ import type { Availability } from "../services/booking.ts";
+ import type { User } from "../store.ts";
++import { levelLabel } from "./format.ts";
+ import { html, type SafeHtml } from "./html.ts";
+ import { layout } from "./layout.ts";
+ 
++export const SCHEDULE_LEVELS = ["beginner", "intermediate"] as const;
++export type ScheduleLevel = (typeof SCHEDULE_LEVELS)[number];
++
+ export type ScheduleRow = { session: SessionWithType; avail: Availability; instructor: string; mine: boolean };
+ 
+ function spotsLabel(row: ScheduleRow): SafeHtml {
+@@ -38,15 +42,32 @@ ${todays.length ? html`<ul class="classes">${todays.map(classRow)}</ul>` : html`
+   return blocks;
+ }
+ 
+-export function renderSchedule(weekOf: string, rows: ScheduleRow[], user: User | null, flash: string | null): string {
++function scheduleUrl(week: string, level: ScheduleLevel | null): string {
++  const query = new URLSearchParams({ week });
++  if (level) query.set("level", level);
++  return `/schedule?${query}`;
++}
++
++function levelNav(weekOf: string, level: ScheduleLevel | null): SafeHtml {
++  const choices: { value: ScheduleLevel | null; label: string }[] = [
++    { value: null, label: "All classes" },
++    ...SCHEDULE_LEVELS.map((value) => ({ value, label: levelLabel(value) })),
++  ];
++  return html`<nav class="level-nav" aria-label="Level">
++${choices.map((c) => html`<a href="${scheduleUrl(weekOf, c.value)}"${c.value === level ? html` class="active" aria-current="true"` : ""}>${c.label}</a>`)}
++</nav>`;
++}
++
++export function renderSchedule(weekOf: string, rows: ScheduleRow[], user: User | null, flash: string | null, level: ScheduleLevel | null = null): string {
+   return layout({
+     title: "Schedule",
+     user,
+     flash,
+     body: html`<h1>Week of ${formatDay(weekOf)}</h1>
++${levelNav(weekOf, level)}
+ <nav class="week-nav" aria-label="Weeks">
+-<a href="/schedule?week=${addDays(weekOf, -7)}">&larr; Previous week</a>
+-<a href="/schedule?week=${addDays(weekOf, 7)}">Next week &rarr;</a>
++<a href="${scheduleUrl(addDays(weekOf, -7), level)}">&larr; Previous week</a>
++<a href="${scheduleUrl(addDays(weekOf, 7), level)}">Next week &rarr;</a>
+ </nav>
+ ${dayBlocks(weekOf, rows)}`,
+   });
+diff --git a/test/server.test.ts b/test/server.test.ts
+index bc81753..6a35676 100644
+--- a/test/server.test.ts
++++ b/test/server.test.ts
+@@ -26,6 +26,27 @@ test("schedule shows the requested week", async () => {
+   assert.match(body, /Mat Pilates/);
+ });
+ 
++test("schedule filters by level and ignores unknown levels", async () => {
++  const beginner = await (await get(url, "/schedule?week=2026-03-18&level=beginner")).text();
++  assert.match(beginner, /Mat Pilates/);
++  assert.doesNotMatch(beginner, /Spin Intervals|Morning Flow/);
++  const intermediate = await (await get(url, "/schedule?week=2026-03-18&level=intermediate")).text();
++  assert.match(intermediate, /Spin Intervals/);
++  assert.doesNotMatch(intermediate, /Mat Pilates/);
++  const unknown = await (await get(url, "/schedule?week=2026-03-18&level=expert")).text();
++  assert.match(unknown, /Mat Pilates/);
++  assert.match(unknown, /Spin Intervals/);
++});
++
++test("schedule links keep the level between weeks and the week between levels", async () => {
++  const body = await (await get(url, "/schedule?week=2026-03-18&level=beginner")).text();
++  assert.match(body, /href="\/schedule\?week=2026-03-09&amp;level=beginner"/);
++  assert.match(body, /href="\/schedule\?week=2026-03-23&amp;level=beginner"/);
++  assert.match(body, /href="\/schedule\?week=2026-03-16&amp;level=intermediate"/);
++  assert.match(body, /href="\/schedule\?week=2026-03-16"[^>]*>All classes/);
++  assert.match(body, /class="active" aria-current="true">Beginner/);
++});
++
+ test("unknown class is a 404", async () => {
+   assert.equal((await get(url, "/classes/999")).status, 404);
+   assert.equal((await get(url, "/classes/abc")).status, 404);

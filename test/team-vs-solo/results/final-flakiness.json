@@ -1,0 +1,197 @@
+{
+ "per_run": {
+  "runs/20261219-194531-book-reviews-S1": {
+   "scores": [
+    22,
+    22,
+    22
+   ],
+   "unstable": []
+  },
+  "runs/20261219-194840-book-reviews-R1": {
+   "scores": [
+    22,
+    22,
+    22
+   ],
+   "unstable": []
+  },
+  "runs/20261219-195220-book-reviews-T1": {
+   "scores": [
+    22,
+    22,
+    22
+   ],
+   "unstable": []
+  },
+  "runs/20261219-195536-book-reviews-S2": {
+   "scores": [
+    22,
+    22,
+    22
+   ],
+   "unstable": []
+  },
+  "runs/20261219-195859-book-reviews-R2": {
+   "scores": [
+    22,
+    22,
+    22
+   ],
+   "unstable": []
+  },
+  "runs/20261219-200232-book-reviews-T2": {
+   "scores": [
+    22,
+    22,
+    22
+   ],
+   "unstable": []
+  },
+  "runs/20261219-201120-book-reviews-S3": {
+   "scores": [
+    22,
+    22,
+    22
+   ],
+   "unstable": []
+  },
+  "runs/20261219-201443-book-reviews-T3": {
+   "scores": [
+    22,
+    22,
+    22
+   ],
+   "unstable": []
+  },
+  "runs/20261219-201804-book-reviews-R4": {
+   "scores": [
+    22,
+    22,
+    22
+   ],
+   "unstable": []
+  },
+  "runs/20261219-202219-book-reviews-S4": {
+   "scores": [
+    22,
+    22,
+    22
+   ],
+   "unstable": []
+  },
+  "runs/20261219-202616-book-reviews-T4": {
+   "scores": [
+    22,
+    22,
+    22
+   ],
+   "unstable": []
+  },
+  "runs/20261219-202946-book-reviews-T5": {
+   "scores": [
+    0,
+    0,
+    0
+   ],
+   "unstable": []
+  },
+  "runs/20261219-203413-book-reviews-R5": {
+   "scores": [
+    22,
+    22,
+    22
+   ],
+   "unstable": []
+  },
+  "runs/20261219-203758-book-reviews-S5": {
+   "scores": [
+    22,
+    22,
+    22
+   ],
+   "unstable": []
+  },
+  "runs/20261219-204127-book-reviews-T6": {
+   "scores": [
+    22,
+    22,
+    22
+   ],
+   "unstable": []
+  },
+  "runs/20261219-204542-book-reviews-S6": {
+   "scores": [
+    22,
+    22,
+    22
+   ],
+   "unstable": []
+  },
+  "runs/20261219-204850-book-reviews-R6": {
+   "scores": [
+    22,
+    22,
+    22
+   ],
+   "unstable": []
+  },
+  "runs/20261219-205257-book-reviews-S7": {
+   "scores": [
+    22,
+    22,
+    22
+   ],
+   "unstable": []
+  },
+  "runs/20261219-205620-book-reviews-T7": {
+   "scores": [
+    0,
+    0,
+    0
+   ],
+   "unstable": []
+  },
+  "runs/20261219-210026-book-reviews-R7": {
+   "scores": [
+    22,
+    22,
+    22
+   ],
+   "unstable": []
+  },
+  "runs/20261219-211018-book-reviews-S8": {
+   "scores": [
+    22,
+    22,
+    22
+   ],
+   "unstable": []
+  },
+  "runs/20261219-211349-book-reviews-T8": {
+   "scores": [
+    22,
+    22,
+    22
+   ],
+   "unstable": []
+  },
+  "runs/20261219-211927-book-reviews-R3": {
+   "scores": [
+    22,
+    22,
+    22
+   ],
+   "unstable": []
+  },
+  "runs/20261219-212304-book-reviews-R8": {
+   "scores": [
+    21,
+    21,
+    21
+   ],
+   "unstable": []
+  }
+ },
+ "flips": {}
+}

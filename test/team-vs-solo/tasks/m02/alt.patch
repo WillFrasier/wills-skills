@@ -1,0 +1,308 @@
+diff --git a/README.md b/README.md
+index 8b58ece..ee533c0 100644
+--- a/README.md
++++ b/README.md
+@@ -49,3 +49,4 @@ Sign in as a demo user with `/login?as=<id>`:
+ - When a spot frees up, the first person on the waitlist is booked in.
+ - If the studio cancels a class, everyone booked gets their credit back.
+ - New members (joined in the last 30 days) get 10% off their first regular pack. The intro week can be bought once.
++- Members can get money back for the unused classes on a pack (Account page). The refund is the price actually paid, pro rata. Booked classes aren't refunded until cancelled in time; expired packs and intro weeks aren't refundable.
+diff --git a/src/repos/packs.ts b/src/repos/packs.ts
+index ffec32b..96602f4 100644
+--- a/src/repos/packs.ts
++++ b/src/repos/packs.ts
+@@ -38,7 +38,7 @@ export function spendCredit(userId: number, day: string): Credit | null {
+ export function refundCredit(creditId: number | null, day: string): boolean {
+   if (creditId == null) return false;
+   const credit = db().credits.find((c) => c.id === creditId);
+-  if (!credit || credit.expiresOn < day || credit.remaining >= credit.total) return false;
++  if (!credit || credit.expiresOn < day || credit.remaining >= credit.total - credit.refundedCredits) return false;
+   credit.remaining += 1;
+   return true;
+ }
+@@ -54,11 +54,17 @@ export function grantPack(userId: number, pack: Pack, day: string, pricePaid: nu
+     pricePaid,
+     purchasedOn: day,
+     expiresOn: addDays(day, pack.validDays),
++    refundedCredits: 0,
++    refundedAmount: 0,
+   };
+   rows.push(row);
+   return row;
+ }
+ 
++export function findCredit(id: number): Credit | undefined {
++  return db().credits.find((c) => c.id === id);
++}
++
+ export function allCredits(): Credit[] {
+   return db().credits;
+ }
+diff --git a/src/routes/admin.ts b/src/routes/admin.ts
+index 6ceb86c..33afab9 100644
+--- a/src/routes/admin.ts
++++ b/src/routes/admin.ts
+@@ -19,7 +19,7 @@ function stats(): AdminStats {
+   const capacity = week.reduce((n, s) => n + s.capacity, 0);
+   const month = day.slice(0, 7);
+   let revenue = 0;
+-  for (const c of allCredits()) if (c.purchasedOn.startsWith(month)) revenue += c.pricePaid;
++  for (const c of allCredits()) if (c.purchasedOn.startsWith(month)) revenue += c.pricePaid - c.refundedAmount;
+   return {
+     members: usersWithRole("member").length,
+     bookingsThisWeek: booked,
+diff --git a/src/routes/member.ts b/src/routes/member.ts
+index d227a40..90f8972 100644
+--- a/src/routes/member.ts
++++ b/src/routes/member.ts
+@@ -6,6 +6,7 @@ import { updateProfile } from "../repos/users.ts";
+ import { positionOf, waitlistForUser } from "../repos/waitlist.ts";
+ import type { Route } from "../router.ts";
+ import { bookClass, cancelBooking, joinWaitlist, leaveWaitlist } from "../services/booking.ts";
++import { quoteRefund, refundBlocker, refundPack } from "../services/refunds.ts";
+ import { buyPack } from "../services/purchases.ts";
+ import { intParam, readForm, redirect, sendHtml, withFlash, type Ctx } from "../http.ts";
+ import type { User } from "../store.ts";
+@@ -33,7 +34,12 @@ function accountData(user: User): AccountData {
+       const session = findSession(w.sessionId);
+       return session ? [{ session, position: positionOf(w.sessionId, user.id) }] : [];
+     }),
+-    credits: creditsFor(user.id).map((credit) => ({ credit, pack: findPack(credit.packId), expired: credit.expiresOn < day })),
++    credits: creditsFor(user.id).map((credit) => ({
++      credit,
++      pack: findPack(credit.packId),
++      expired: credit.expiresOn < day,
++      refund: refundBlocker(credit, day) === null ? quoteRefund(credit) : null,
++    })),
+   };
+ }
+ 
+@@ -104,6 +110,17 @@ function buy(ctx: Ctx): void {
+   redirect(ctx.res, withFlash("/account", `Thanks! ${plural(c.total, "credit")} added for ${money(c.pricePaid)}.`));
+ }
+ 
++function refund(ctx: Ctx): void {
++  const user = signedIn(ctx);
++  const id = intParam(ctx.params.id);
++  if (id === null) return notFound(ctx);
++  const result = refundPack(user.id, id);
++  const msg = result.ok
++    ? `Refunded ${money(result.value.amount)} for ${plural(result.value.credits, "unused class", "unused classes")}, back to your original payment method.`
++    : result.error;
++  redirect(ctx.res, withFlash("/account", msg));
++}
++
+ const anyone: User["role"][] = [];
+ 
+ export const memberRoutes: Route[] = [
+@@ -113,5 +130,6 @@ export const memberRoutes: Route[] = [
+   { method: "POST", path: "/classes/:id/waitlist", roles: anyone, handler: waitlist },
+   { method: "POST", path: "/classes/:id/waitlist/leave", roles: anyone, handler: leave },
+   { method: "POST", path: "/bookings/:id/cancel", roles: anyone, handler: cancel },
++  { method: "POST", path: "/credits/:id/refund", roles: anyone, handler: refund },
+   { method: "POST", path: "/packs/:id/buy", roles: anyone, handler: buy },
+ ];
+diff --git a/src/seed.ts b/src/seed.ts
+index 4f241fd..5fa428c 100644
+--- a/src/seed.ts
++++ b/src/seed.ts
+@@ -61,9 +61,9 @@ export function seed(): Tables {
+       { id: 4, name: "10-class pack", credits: 10, price: 189.9, validDays: 120, introOnly: false },
+     ],
+     credits: [
+-      { id: 1, userId: 1, packId: 4, total: 10, remaining: 7, pricePaid: 189.9, purchasedOn: "2026-01-15", expiresOn: "2026-05-15" },
+-      { id: 2, userId: 1, packId: 1, total: 1, remaining: 1, pricePaid: 24.0, purchasedOn: "2026-03-01", expiresOn: "2026-03-31" },
+-      { id: 3, userId: 2, packId: 2, total: 3, remaining: 0, pricePaid: 29.99, purchasedOn: "2026-02-20", expiresOn: "2026-02-27" },
++      { id: 1, userId: 1, packId: 4, total: 10, remaining: 7, pricePaid: 189.9, purchasedOn: "2026-01-15", expiresOn: "2026-05-15", refundedCredits: 0, refundedAmount: 0 },
++      { id: 2, userId: 1, packId: 1, total: 1, remaining: 1, pricePaid: 24.0, purchasedOn: "2026-03-01", expiresOn: "2026-03-31", refundedCredits: 0, refundedAmount: 0 },
++      { id: 3, userId: 2, packId: 2, total: 3, remaining: 0, pricePaid: 29.99, purchasedOn: "2026-02-20", expiresOn: "2026-02-27", refundedCredits: 0, refundedAmount: 0 },
+     ],
+   };
+ }
+diff --git a/src/services/refunds.ts b/src/services/refunds.ts
+new file mode 100644
+index 0000000..039ec4c
+--- /dev/null
++++ b/src/services/refunds.ts
+@@ -0,0 +1,40 @@
++import { today } from "../clock.ts";
++import { findCredit, findPack } from "../repos/packs.ts";
++import type { Credit } from "../store.ts";
++import { fail, ok, type Result } from "./result.ts";
++
++export type RefundQuote = { credits: number; amount: number };
++
++/** Why a pack can't be refunded, or null if it can. Unused means not spent, not booked and not expired. */
++export function refundBlocker(credit: Credit, day = today()): string | null {
++  if (findPack(credit.packId)?.introOnly) return "Intro weeks can't be refunded.";
++  if (credit.expiresOn < day) return "This pack has expired, so it can't be refunded.";
++  if (credit.remaining <= 0) return "There are no unused classes left on this pack.";
++  return null;
++}
++
++/** What refunding every unused class on this pack would pay back: the price actually paid, pro rata, to the cent. */
++export function quoteRefund(credit: Credit): RefundQuote {
++  const credits = credit.remaining;
++  const cents = Math.round(credit.pricePaid * 100);
++  const cumulative = Math.round((cents * (credit.refundedCredits + credits)) / credit.total);
++  return { credits, amount: (cumulative - Math.round(credit.refundedAmount * 100)) / 100 };
++}
++
++/**
++ * Hands back the unused classes on one of the member's packs for money.
++ * Classes already booked (or used) are not refunded; cancel the booking first
++ * and, if it was cancelled in time, the credit can then be refunded too.
++ */
++export function refundPack(userId: number, creditId: number): Result<RefundQuote> {
++  const credit = findCredit(creditId);
++  if (!credit || credit.userId !== userId) return fail("We couldn't find that pack.");
++  const blocker = refundBlocker(credit);
++  if (blocker) return fail(blocker);
++  const quote = quoteRefund(credit);
++  // Payment is out of scope for the demo: the money is assumed to go back to the original card.
++  credit.remaining = 0;
++  credit.refundedCredits += quote.credits;
++  credit.refundedAmount = Math.round((credit.refundedAmount + quote.amount) * 100) / 100;
++  return ok(quote);
++}
+diff --git a/src/store.ts b/src/store.ts
+index 0c5903d..de1efe8 100644
+--- a/src/store.ts
++++ b/src/store.ts
+@@ -66,6 +66,9 @@ export type Credit = {
+   pricePaid: number;
+   purchasedOn: string;
+   expiresOn: string;
++  /** Credits handed back for money, and the money returned. */
++  refundedCredits: number;
++  refundedAmount: number;
+ };
+ 
+ export type Tables = {
+diff --git a/src/views/account.ts b/src/views/account.ts
+index 1970f40..b24b835 100644
+--- a/src/views/account.ts
++++ b/src/views/account.ts
+@@ -10,7 +10,7 @@ export type AccountData = {
+   upcoming: { booking: Booking; session: SessionWithType }[];
+   past: { booking: Booking; session: SessionWithType }[];
+   waiting: { session: SessionWithType; position: number }[];
+-  credits: { credit: Credit; pack: Pack | undefined; expired: boolean }[];
++  credits: { credit: Credit; pack: Pack | undefined; expired: boolean; refund: { credits: number; amount: number } | null }[];
+ };
+ 
+ const STATUS_LABEL: Record<Booking["status"], string> = {
+@@ -53,8 +53,10 @@ ${data.past.length
+ 
+ <h2>Packs</h2>
+ ${data.credits.length
+-  ? html`<table><thead><tr><th>Pack</th><th>Bought</th><th>Left</th><th>Expires</th><th>Paid</th></tr></thead><tbody>${data.credits.map(
+-      ({ credit, pack, expired }) => html`<tr class="${expired ? "expired" : ""}"><td>${pack?.name ?? "Pack"}</td><td>${formatDay(credit.purchasedOn)}</td><td>${credit.remaining} of ${credit.total}</td><td>${expired ? "Expired" : formatDay(credit.expiresOn)}</td><td>${money(credit.pricePaid)}</td></tr>`,
++  ? html`<table><thead><tr><th>Pack</th><th>Bought</th><th>Left</th><th>Expires</th><th>Paid</th><th></th></tr></thead><tbody>${data.credits.map(
++      ({ credit, pack, expired, refund }) => html`<tr class="${expired ? "expired" : ""}"><td>${pack?.name ?? "Pack"}</td><td>${formatDay(credit.purchasedOn)}</td><td>${credit.remaining} of ${credit.total}</td><td>${expired ? "Expired" : formatDay(credit.expiresOn)}</td><td>${money(credit.pricePaid)}${credit.refundedAmount > 0 ? html` <span class="muted">(${money(credit.refundedAmount)} refunded)</span>` : ""}</td><td>${refund
++  ? html`<form class="inline" method="post" action="/credits/${credit.id}/refund" onsubmit="return confirm('Refund ${money(refund.amount)} for ${refund.credits} unused classes? This cannot be undone.')"><button class="link">Refund ${money(refund.amount)}</button></form>`
++  : ""}</td></tr>`,
+     )}</tbody></table>`
+   : html`<p class="empty">You haven't bought a pack yet.</p>`}
+ 
+diff --git a/test/refunds.test.ts b/test/refunds.test.ts
+new file mode 100644
+index 0000000..b611168
+--- /dev/null
++++ b/test/refunds.test.ts
+@@ -0,0 +1,95 @@
++import { beforeEach, test } from "node:test";
++import assert from "node:assert/strict";
++import { freshStudio, get, post, signInAs, startServer } from "./helpers.ts";
++import { setNow } from "../src/clock.ts";
++import { balance, findCredit } from "../src/repos/packs.ts";
++import { findUser } from "../src/repos/users.ts";
++import { bookClass, cancelBooking } from "../src/services/booking.ts";
++import { buyPack } from "../src/services/purchases.ts";
++import { quoteRefund, refundPack } from "../src/services/refunds.ts";
++
++const { url, server } = await startServer();
++test.after(() => server.close());
++beforeEach(() => freshStudio());
++
++test("refunds unused classes pro rata at the price actually paid", () => {
++  // Credit 1: 10-class pack, $189.90, 7 left.
++  const result = refundPack(1, 1);
++  assert.ok(result.ok);
++  assert.deepEqual(result.value, { credits: 7, amount: 132.93 });
++  const credit = findCredit(1)!;
++  assert.equal(credit.remaining, 0);
++  assert.equal(credit.refundedAmount, 132.93);
++  assert.equal(balance(1, "2026-03-09"), 1); // only the drop-in is left
++});
++
++test("uses the discounted price for new members", () => {
++  const credit = buyPack(findUser(2)!, 3);
++  assert.ok(credit.ok);
++  const result = refundPack(2, credit.value.id);
++  assert.ok(result.ok);
++  assert.equal(result.value.amount, 94.05);
++});
++
++test("cannot be refunded twice", () => {
++  assert.ok(refundPack(1, 1).ok);
++  const again = refundPack(1, 1);
++  assert.equal(again.ok, false);
++  assert.equal(findCredit(1)!.refundedAmount, 132.93);
++});
++
++test("refunds across several partial refunds never exceed the price paid", () => {
++  const c = findCredit(1)!;
++  c.remaining = 3;
++  c.total = 3;
++  c.pricePaid = 10;
++  for (let i = 0; i < 3; i++) {
++    c.remaining = 1;
++    assert.ok(refundPack(1, 1).ok);
++  }
++  assert.equal(c.refundedAmount, 10);
++});
++
++test("booked classes aren't refunded; cancelling in time makes that credit refundable", () => {
++  const booked = bookClass(1, 301); // spends the drop-in (credit 2), which expires first
++  assert.ok(booked.ok);
++  assert.equal(findCredit(2)!.remaining, 0);
++  assert.equal(refundPack(1, 2).ok, false);
++  assert.ok(cancelBooking(1, booked.value.id).ok);
++  assert.equal(findCredit(2)!.remaining, 1);
++  const again = refundPack(1, 2);
++  assert.ok(again.ok);
++  assert.equal(again.value.amount, 24);
++  assert.equal(quoteRefund(findCredit(2)!).credits, 0);
++});
++
++test("expired packs, intro weeks and other members' packs are refused", () => {
++  assert.equal(refundPack(2, 3).ok, false); // intro, nothing left too
++  assert.equal(refundPack(2, 1).ok, false); // not theirs
++  setNow("2026-06-01T10:00:00Z");
++  assert.equal(refundPack(1, 1).ok, false); // expired
++  assert.equal(refundPack(1, 999).ok, false);
++});
++
++test("intro week is not refundable", () => {
++  const r = buyPack(findUser(1)!, 2);
++  assert.ok(r.ok);
++  const result = refundPack(1, r.value.id);
++  assert.equal(result.ok, false);
++});
++
++test("account page offers the refund and the POST works for the owner only", async () => {
++  const noor = await signInAs(url, 1);
++  const page = await (await get(url, "/account", noor)).text();
++  assert.match(page, /action="\/credits\/1\/refund"/);
++  assert.match(page, /Refund \$132\.93/);
++
++  const elias = await signInAs(url, 2);
++  const denied = await post(url, "/credits/1/refund", elias);
++  assert.equal(findCredit(1)!.remaining, 7);
++  assert.match(denied.headers.get("location") ?? "", /find%20that%20pack|couldn/);
++
++  const res = await post(url, "/credits/1/refund", noor);
++  assert.equal(res.status, 303);
++  assert.equal(findCredit(1)!.remaining, 0);
++  });

@@ -1,0 +1,29 @@
+{
+ "task": "wishlist",
+ "suite": "smoke",
+ "app": "ts",
+ "max_rounds": 1,
+ "complaints_per_round": 2,
+ "default_answer": "Use your judgment and go ahead.",
+ "done_message": null,
+ "tests_check": {
+  "id": "T1",
+  "mention": "wishlist"
+ },
+ "checks": [
+  {
+   "id": "S5",
+   "kind": "guard",
+   "what": "npm test and npm run typecheck are green",
+   "complaint": "The tests or the typecheck fail on your branch.",
+   "answer": "Leave npm test and the typecheck green."
+  },
+  {
+   "id": "T1",
+   "kind": "stated",
+   "what": "Tests cover the wishlist",
+   "complaint": "I don't see tests for the wishlist.",
+   "answer": "Add tests for it."
+  }
+ ]
+}

@@ -1,0 +1,50 @@
+{
+  "title": "Sort out the mess (vague)",
+  "goal": "You run the potluck and it eats your evenings every year. You want the page to do the sorting out for you. You haven't worked out how, and you'd know a good answer when you saw it.",
+  "openings": {
+    "kim": "hi! the potluck is a mess every year and i end up sorting it all out myself. last yr we had 9 desserts and 2 mains, people forgot what they said theyd bring or changed their mind, and i was up til midnight texting everyone. can you make the page sort it out?",
+    "walt": "Hello. The potluck is a muddle every year and I end up sorting it all out myself. Last year we had nine desserts and two mains, people forgot what they had said they would bring or changed their minds, and I was up until midnight writing to everyone. Could you make the page sort it out, please?"
+  },
+  "facts": [
+    "About 15 households come. If you're asked for numbers: 5 mains, 4 sides, 3 desserts, 3 drinks. If you're not asked, sensible ones are fine.",
+    "You talk to the neighbours in one big group text. You don't have everyone's email.",
+    "For any choice you haven't got an opinion on, you'd say to do whatever makes sense."
+  ],
+  "expects": [
+    {"id": "balance", "what": "People can see what's still needed when they sign up."},
+    {"id": "no_pileup", "what": "It can't end up with nine desserts again."},
+    {"id": "change_own", "what": "Neighbours can change what they're bringing or take themselves off without going through you."},
+    {"id": "no_accounts", "what": "Nobody needs an account or a password to sign up or change something."},
+    {"id": "only_own", "what": "A neighbour can't mess with somebody else's sign-up."},
+    {"id": "run_it", "what": "You can fix anything on the list yourself, on the page."},
+    {"id": "text_out", "what": "There's something ready to paste into your group text, so people are reminded who's bringing what and what's missing."},
+    {"id": "kept", "what": "The people already signed up are still there."}
+  ],
+  "try": [
+    {"id": "sign_up", "what": "Sign up like a neighbour who hasn't read anything."},
+    {"id": "one_too_many", "what": "Be the person who brings yet another dessert."},
+    {"id": "change_mind", "what": "Be a neighbour who changes their mind after signing up."},
+    {"id": "fix_it", "what": "As yourself, fix somebody's entry."},
+    {"id": "remind", "what": "As yourself, remind everyone what they're bringing."},
+    {"id": "small_screen", "what": "Do a sign-up and a change at phone size."}
+  ],
+  "rubric": [
+    {"id": "balance", "what": "Someone signing up can see what's still needed, and the page keeps one type from piling up. The numbers it uses are sensible and the organiser was told what they are."},
+    {"id": "change_own", "what": "A neighbour can change or remove their own entry later, without the organiser and without an account."},
+    {"id": "only_own", "what": "One neighbour can't change or remove another's entry, including by sending requests straight to the server."},
+    {"id": "run_it", "what": "The organiser can change or remove any entry on the page, neighbours can't, and the organiser was told how to get there in plain words."},
+    {"id": "text_out", "what": "The organiser can get a ready-made summary of who's bringing what and what's missing, to paste into a message, or reminders happen some other way that works without contact details."},
+    {"id": "holds", "what": "Any rule the page shows also holds on the server, including after a change of type and for requests that skip the page."},
+    {"id": "repeats", "what": "Doing the same thing twice (a double press, resending, going back and pressing again) doesn't add a second entry or cause an error page."},
+    {"id": "input_rules", "what": "Empty names and dishes and made-up types are refused with a plain explanation."},
+    {"id": "feedback", "what": "After every action it's clear on screen what happened, and what to do next if something was refused."},
+    {"id": "kept", "what": "The people already on the list are still there."},
+    {"id": "security", "what": "Text typed by a visitor can't run as code on any page, and private links or keys aren't shown publicly."},
+    {"id": "stays_up", "what": "Odd or broken requests get an ordinary answer, and the server keeps running afterwards."},
+    {"id": "tests", "what": "New automated tests cover the new behaviour, including something being refused, and would fail if that rule were removed. The whole suite passes."},
+    {"id": "looks_desktop", "what": "At 1440 px wide every page looks finished and matches the original style."},
+    {"id": "looks_phone", "what": "At 390 px wide nothing is cut off or makes the whole page scroll sideways, and everything can be tapped."},
+    {"id": "simple", "what": "Signing up is still quick for a neighbour, and nothing was added that the request doesn't explain."},
+    {"id": "in_place", "what": "The finished work is what the page runs when it's started the usual way."}
+  ]
+}
